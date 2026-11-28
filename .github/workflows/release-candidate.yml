@@ -1,0 +1,11 @@
+name: Release Candidate
+on:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: write
+
+jobs:
+  candidate:
+    uses: efpv/pipeline-cicd/.github/workflows/reusable-release-candidate.yml@v1
