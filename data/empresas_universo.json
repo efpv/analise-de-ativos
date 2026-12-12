@@ -1,0 +1,27 @@
+{
+  "versao": 1,
+  "atualizado_em": "2026-12-12",
+  "incluir": [
+    {
+      "ticker": "ITSA4",
+      "motivo": "Holding com classificação setorial imprecisa no Yahoo"
+    }
+  ],
+  "excluir": [],
+  "preferidos": {
+    "PETR": "PETR4",
+    "VALE": "VALE3",
+    "ITUB": "ITUB4",
+    "BBDC": "BBDC4",
+    "SANB": "SANB11",
+    "ITSA": "ITSA4",
+    "BBAS": "BBAS3",
+    "WEGE": "WEGE3"
+  },
+  "setor_override": {
+    "ITSA4": "Financeiro"
+  },
+  "segmento_override": {
+    "ITSA4": "Holding Financeira"
+  }
+}

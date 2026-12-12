@@ -365,3 +365,87 @@ body[data-theme="dark"] .score-regular { color: var(--yellow); }
 @media (max-width: 620px) {
   .bank-filters { grid-template-columns: 1fr; }
 }
+
+.company-summary { margin: 16px 0; }
+.company-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.company-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.company-filters select {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.company-filters input[type="range"] {
+  width: 100%;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.company-filters output {
+  color: var(--navy);
+  font-weight: 800;
+}
+.company-filter-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.company-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  white-space: normal;
+  min-width: 210px;
+}
+.company-row { cursor: pointer; }
+.score-muito-boa { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
+.score-fraca { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
+.company-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.company-modal {
+  width: min(920px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.company-modal::backdrop { background: rgba(15, 23, 42, 0.55); }
+.company-modal[open] { display: block; }
+.company-modal h4 {
+  margin: 0 0 8px;
+  color: var(--navy);
+  font-size: 14px;
+}
+
+@media (max-width: 980px) {
+  .company-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .company-filters { grid-template-columns: 1fr; }
+  .company-filter-actions, .company-export-actions { justify-content: stretch; }
+  .company-filter-actions button, .company-export-actions button { flex: 1; }
+}

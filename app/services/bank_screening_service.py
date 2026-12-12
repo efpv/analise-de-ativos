@@ -25,6 +25,7 @@ from app.models.valuation import AssetData, Fundamentals
 from app.repositories.asset_cache_repository import AssetCacheRepository
 from app.repositories.firestore_store import FirestoreAssetCache, FirestoreStateStore
 from app.services.bank_universe_service import BankCandidate, BankUniverseService
+from app.services.company_screening_metrics import calculate_dy, normalizar
 from app.services.ticker_service import TickerService
 
 logger = logging.getLogger(__name__)
@@ -91,18 +92,6 @@ def pilot_bank_tickers() -> list[str]:
         if ticker and ticker not in seen:
             seen.append(ticker)
     return seen
-
-
-def normalizar(valor: float, ancoras: tuple[tuple[float, float], ...]) -> float:
-    if valor <= ancoras[0][0]:
-        return ancoras[0][1]
-    if valor >= ancoras[-1][0]:
-        return ancoras[-1][1]
-    for (x0, y0), (x1, y1) in zip(ancoras, ancoras[1:]):
-        if x0 <= valor <= x1:
-            t = (valor - x0) / (x1 - x0)
-            return y0 + t * (y1 - y0)
-    return ancoras[-1][1]
 
 
 def classify_score(score: float | None) -> ScoreClass:
@@ -248,44 +237,6 @@ def calculate_p_vp(
         if vpa > 0:
             return preco_atual / vpa, "demonstrativo"
     return None, "indisponivel"
-
-
-def calculate_dy(
-    asset: AssetData, today: date | None = None
-) -> tuple[float | None, DyOrigin, tuple[str, ...]]:
-    today = today or date.today()
-    if not isfinite(asset.preco_atual) or asset.preco_atual <= 0:
-        return None, "indisponivel", ()
-
-    try:
-        cutoff = today.replace(year=today.year - 1)
-    except ValueError:
-        cutoff = today.replace(year=today.year - 1, day=28)
-
-    ltm_warnings = tuple(
-        warning for warning in asset.avisos if "LTM" in warning or "incompleto" in warning.lower()
-    )
-
-    if asset.pagamentos is not None:
-        ltm_payments = [
-            item.valor
-            for item in asset.pagamentos
-            if cutoff < item.data <= today and isfinite(item.valor) and item.valor >= 0
-        ]
-        if ltm_payments:
-            return (sum(ltm_payments) / asset.preco_atual) * 100.0, "ltm", ltm_warnings
-
-    last_closed_year = today.year - 1
-    if asset.dividendos_historicos:
-        last_year_div = asset.dividendos_historicos.get(last_closed_year, 0.0)
-        if isfinite(last_year_div) and last_year_div > 0:
-            return (last_year_div / asset.preco_atual) * 100.0, "ultimo_ano_civil", ()
-        return 0.0, "sem_dividendos", ()
-
-    if asset.pagamentos is not None:
-        return 0.0, "sem_dividendos", ltm_warnings
-
-    return None, "indisponivel", ()
 
 
 def calculate_lpa(
