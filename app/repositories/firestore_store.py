@@ -66,13 +66,14 @@ class FirestoreAssetCache:
 class FirestoreStateStore:
     """Guarda a lista pronta e o progresso da varredura, compartilhados entre instâncias."""
 
-    def __init__(self, client=None) -> None:
+    def __init__(self, client=None, collection: str = "cash_yield") -> None:
         self._client = client
+        self.collection = collection
 
     def _document(self, name: str):
         if self._client is None:
             self._client = create_client()
-        return self._client.collection(f"{settings.firestore_prefix}cash_yield").document(name)
+        return self._client.collection(f"{settings.firestore_prefix}{self.collection}").document(name)
 
     def get_snapshot(self) -> dict | None:
         snapshot = self._document("snapshot").get()

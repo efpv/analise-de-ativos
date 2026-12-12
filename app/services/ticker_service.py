@@ -1,4 +1,6 @@
 import re
+from app.models.bank_screening import BankStatements
+from app.models.company_screening import CompanyStatements
 from app.models.valuation import AssetData
 from app.services.api_client import ApiClient
 
@@ -25,3 +27,9 @@ class TickerService:
 
     def get_fundamentals(self, ticker: str):
         return self.client.get_fundamentals(self.validate(ticker))
+
+    def get_bank_statements(self, ticker: str) -> BankStatements | None:
+        return self.client.get_bank_statements(self.validate(ticker))
+
+    def get_company_statements(self, ticker: str) -> CompanyStatements | None:
+        return self.client.get_company_statements(self.validate(ticker))

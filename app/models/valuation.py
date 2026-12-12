@@ -25,6 +25,15 @@ class Fundamentals:
     payout: float | None = None
     setor: str | None = None
     industria: str | None = None
+    lpa: float | None = None
+    p_l: float | None = None
+    valor_mercado: float | None = None
+    margem_liquida: float | None = None
+    margem_ebitda: float | None = None
+    ev_ebitda: float | None = None
+    receita: float | None = None
+    lucro_liquido: float | None = None
+    acoes_emitidas: float | None = None
 
 
 @dataclass(frozen=True)

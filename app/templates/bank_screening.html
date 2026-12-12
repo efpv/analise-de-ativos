@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f7fb">
+  <title>Screening Bancário | Preço Justo Bazin</title>
+  <link rel="stylesheet" href="/static/styles.css?v=17">
+</head>
+<body data-theme="dark">
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Preço Justo Bazin - início">
+        <span class="brand-mark" aria-hidden="true">B</span>
+        <span>
+          <span class="eyebrow">Análise de dividendos</span>
+          <strong class="brand-title">Preço Justo Bazin</strong>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="/">Notícias</a>
+        <a href="/calculadora">Calculadora</a>
+        <a href="/cash-yield">Cash-yield</a>
+        <a href="/bancos" aria-current="page">Bancos</a>
+        <a href="/empresas">Empresas</a>
+        <a href="/como-funciona">Como funciona</a>
+        <a href="/ranking"{% if not ranking_enabled %} hidden{% endif %}>Ranking Bazin</a>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema claro" title="Alternar tema">
+        <span aria-hidden="true">◐</span><span class="theme-label">Tema</span>
+      </button>
+    </header>
+
+    <section class="page-section">
+      <div class="section-heading section-heading-row">
+        <div>
+          <p class="eyebrow">Screening fundamentalista</p>
+          <h1>Screening Bancário</h1>
+          <p class="section-subtitle">Bancos da B3 avaliados por ROE, P/VP, CAGR de lucros, Dividend Yield e LPA.</p>
+        </div>
+        <button id="bank-screening-refresh" class="secondary-button" type="button">Atualizar ranking</button>
+      </div>
+
+      <p id="bank-screening-status" class="rate-label" role="status" aria-live="polite"></p>
+      <p id="bank-screening-message" class="message" role="alert" aria-live="polite"></p>
+
+      <section class="metrics-grid bank-highlights" aria-label="Destaques do screening">
+        <article class="metric-card highlight" id="bank-highlight-roe">
+          <p>Melhor Banco por ROE</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+        <article class="metric-card highlight" id="bank-highlight-pvp">
+          <p>Banco Mais Barato</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+        <article class="metric-card highlight" id="bank-highlight-dy">
+          <p>Melhor Pagador de Dividendos</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+        <article class="metric-card highlight" id="bank-highlight-cagr">
+          <p>Maior Crescimento</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+      </section>
+
+      <form id="bank-filters" class="panel bank-filters" novalidate>
+        <label for="bank-roe-min">
+          ROE mínimo (%)
+          <input id="bank-roe-min" name="roe_min" type="number" step="0.1" min="-100" max="100" placeholder="15">
+        </label>
+        <label for="bank-pvp-max">
+          P/VP máximo
+          <input id="bank-pvp-max" name="p_vp_max" type="number" step="0.01" min="0.01" max="20" placeholder="1,5">
+        </label>
+        <label for="bank-dy-min">
+          Dividend Yield mínimo (%)
+          <input id="bank-dy-min" name="dy_min" type="number" step="0.1" min="0" max="100" placeholder="3">
+        </label>
+        <label for="bank-cagr-min">
+          CAGR Lucros mínimo (%)
+          <input id="bank-cagr-min" name="cagr_min" type="number" step="0.1" min="-100" max="100" placeholder="5">
+        </label>
+        <label for="bank-score-min">
+          Score mínimo
+          <input id="bank-score-min" name="score_min" type="number" step="0.1" min="0" max="100" placeholder="70">
+        </label>
+        <div class="bank-filter-actions">
+          <button id="bank-filter-apply" class="secondary-button" type="submit">Aplicar Filtros</button>
+          <button id="bank-filter-clear" class="secondary-button" type="button">Limpar</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Ranking</th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="ticker">Ticker</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="empresa">Empresa</button></th>
+              <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-sort="score">Score</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="roe">ROE</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="p_vp">P/VP</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="dy">DY</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="cagr_lucros">CAGR Lucros</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="lpa">LPA (R$)</button></th>
+            </tr>
+          </thead>
+          <tbody id="bank-screening-body">
+            <tr><td colspan="9" class="empty-state">O ranking ainda não foi gerado.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <article class="panel interpretation">
+        <h3>Critérios e limitações</h3>
+        <dl class="interpretation-list">
+          <div><dt>Score (0–100)</dt><dd>Composto por ROE (30%), P/VP (30%), CAGR de lucros (20%), Dividend Yield (10%) e LPA yield (10%). O LPA absoluto também atua como primeiro desempate.</dd></div>
+          <div><dt>Aprovação</dt><dd>Banco aprovado exige ROE ≥ 15%, P/VP ≤ 1,5, CAGR de lucros ≥ 5%, Dividend Yield ≥ 3% e Score ≥ 70,0.</dd></div>
+          <div><dt>CAGR e DY</dt><dd>O CAGR usa até 5 anos fiscais consecutivos do Yahoo Finance (mínimo de 4 observações anuais) e informa a janela real calculada. O DY prioriza pagamentos LTM quando datados na fonte e recorre ao último ano civil encerrado quando indisponível.</dd></div>
+          <div><dt>Dados ausentes</dt><dd>Indicadores não encontrados nunca são estimados: aparecem como indisponíveis (—) e impedem o cálculo do score.</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Indicadores fundamentalistas e dividendos históricos não garantem resultados futuros. Não constitui recomendação de compra ou venda de ativos.</footer>
+  </main>
+  <script src="/static/bank-screening.js?v=1" defer></script>
+</body>
+</html>

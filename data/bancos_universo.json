@@ -1,0 +1,45 @@
+{
+  "versao": 1,
+  "atualizado_em": "2026-12-12",
+  "incluir": [
+    {
+      "ticker": "ITSA4",
+      "categoria": "holding_bancaria",
+      "motivo": "Holding controladora do Itaú Unibanco"
+    },
+    {
+      "ticker": "BPAC11",
+      "categoria": "banco_investimento",
+      "motivo": "Banco de investimento; Yahoo classifica como Capital Markets"
+    },
+    {
+      "ticker": "RPAD3",
+      "categoria": "holding_bancaria",
+      "motivo": "Holding do Banco Alfa"
+    }
+  ],
+  "excluir": [
+    {
+      "ticker": "ANIM3",
+      "motivo": "Holding de educação"
+    },
+    {
+      "ticker": "PDTC3",
+      "motivo": "Holding de telecomunicações"
+    }
+  ],
+  "preferidos": {
+    "BBDC": "BBDC4",
+    "BEES": "BEES3",
+    "BGIP": "BGIP4",
+    "BMEB": "BMEB4",
+    "BPAC": "BPAC11",
+    "BRSR": "BRSR6",
+    "BSLI": "BSLI4",
+    "ITSA": "ITSA4",
+    "ITUB": "ITUB4",
+    "PINE": "PINE4",
+    "RPAD": "RPAD3",
+    "SANB": "SANB11"
+  }
+}

@@ -7,6 +7,8 @@ from math import isfinite
 import httpx
 
 from app.core.config import settings
+from app.models.bank_screening import AnnualProfit, BankStatements
+from app.models.company_screening import AnnualFinancials, CompanyStatements
 from app.models.valuation import AssetData, DividendPayment, Fundamentals
 
 logger = logging.getLogger(__name__)
@@ -112,6 +114,8 @@ class ApiClient:
             "currentPrice", "regularMarketPrice", "previousClose"
         )
         roe = number("returnOnEquity")
+        margem_liquida = number("profitMargins")
+        margem_ebitda = number("ebitdaMargins")
         return Fundamentals(
             divida_liquida=debt - cash if debt is not None and cash is not None else None,
             ebitda=number("ebitda"),
@@ -124,7 +128,224 @@ class ApiClient:
             payout=payout * 100 if (payout := number("payoutRatio")) is not None else None,
             setor=str(info["sector"]) if info.get("sector") else None,
             industria=str(info["industry"]) if info.get("industry") else None,
+            lpa=number("trailingEps"),
+            p_l=number("trailingPE"),
+            valor_mercado=number("marketCap"),
+            margem_liquida=margem_liquida * 100 if margem_liquida is not None else None,
+            margem_ebitda=margem_ebitda * 100 if margem_ebitda is not None else None,
+            ev_ebitda=number("enterpriseToEbitda"),
+            receita=number("totalRevenue"),
+            lucro_liquido=number("netIncomeToCommon"),
+            acoes_emitidas=number("sharesOutstanding"),
         )
+
+    def get_bank_statements(self, ticker: str) -> BankStatements | None:
+        """Demonstrativos anuais do Yahoo para o screening bancário; None em falha."""
+        timeout = settings.bank_statements_timeout if settings.bank_statements_timeout > 0 else 15.0
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                return executor.submit(self._bank_statements_from_yahoo, ticker).result(timeout=timeout)
+        except TimeoutError:
+            logger.warning(
+                "Timeout na consulta de demonstrativos bancários ao Yahoo Finance: ticker=%s",
+                ticker,
+                extra={"ticker": ticker, "provider": "yahoo"},
+            )
+        except YAHOO_EXCEPTIONS + (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RuntimeError,
+        ) as exc:
+            logger.warning(
+                "Falha na consulta de demonstrativos bancários: ticker=%s tipo=%s",
+                ticker,
+                type(exc).__name__,
+                extra={"ticker": ticker, "provider": "yahoo", "error_type": type(exc).__name__},
+            )
+        return None
+
+    def _bank_statements_from_yahoo(self, ticker: str) -> BankStatements | None:
+        try:
+            import yfinance as yf
+        except ImportError:
+            return None
+
+        stock = yf.Ticker(f"{ticker}.SA")
+        income_stmt = getattr(stock, "income_stmt", None)
+        balance_sheet = getattr(stock, "balance_sheet", None)
+
+        profits_by_year: dict[int, float] = {}
+        net_income_row = self._extract_statement_row(income_stmt, ("Net Income", "NetIncome"))
+        if net_income_row is not None:
+            for col, value in net_income_row:
+                year = self._extract_year(col)
+                amount = self._finite_float(value)
+                if year is not None and amount is not None:
+                    profits_by_year[year] = amount
+
+        equity = self._extract_latest_metric(
+            balance_sheet, ("Stockholders Equity", "Common Stock Equity")
+        )
+        shares = self._extract_latest_metric(
+            balance_sheet, ("Ordinary Shares Number", "Share Issued")
+        )
+
+        profits = tuple(
+            AnnualProfit(ano=year, lucro_liquido=profits_by_year[year])
+            for year in sorted(profits_by_year)
+        )
+        return BankStatements(
+            lucros=profits,
+            patrimonio_liquido=equity,
+            acoes_emitidas=shares,
+            fonte="Yahoo Finance",
+        )
+
+    def get_company_statements(self, ticker: str) -> CompanyStatements | None:
+        """Demonstrativos anuais do Yahoo para o screening universal; None em falha."""
+        timeout = settings.company_statements_timeout if settings.company_statements_timeout > 0 else 20.0
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                return executor.submit(self._company_statements_from_yahoo, ticker).result(timeout=timeout)
+        except TimeoutError:
+            logger.warning(
+                "Timeout na consulta de demonstrativos empresariais ao Yahoo Finance: ticker=%s",
+                ticker,
+                extra={"ticker": ticker, "provider": "yahoo"},
+            )
+        except YAHOO_EXCEPTIONS + (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RuntimeError,
+        ) as exc:
+            logger.warning(
+                "Falha na consulta de demonstrativos empresariais: ticker=%s tipo=%s",
+                ticker,
+                type(exc).__name__,
+                extra={"ticker": ticker, "provider": "yahoo", "error_type": type(exc).__name__},
+            )
+        return None
+
+    def _company_statements_from_yahoo(self, ticker: str) -> CompanyStatements | None:
+        try:
+            import yfinance as yf
+        except ImportError:
+            return None
+
+        stock = yf.Ticker(f"{ticker}.SA")
+        income_stmt = getattr(stock, "income_stmt", None)
+        balance_sheet = getattr(stock, "balance_sheet", None)
+        cashflow = getattr(stock, "cashflow", None)
+
+        series_by_field: dict[str, dict[int, float]] = {
+            "receita": self._extract_year_map(income_stmt, ("Total Revenue", "Operating Revenue")),
+            "lucro_liquido": self._extract_year_map(income_stmt, ("Net Income", "NetIncome")),
+            "ebit": self._extract_year_map(income_stmt, ("EBIT", "Operating Income")),
+            "ebitda": self._extract_year_map(income_stmt, ("EBITDA", "Normalized EBITDA")),
+            "lucro_antes_imposto": self._extract_year_map(income_stmt, ("Pretax Income", "Income Before Tax")),
+            "imposto": self._extract_year_map(income_stmt, ("Tax Provision",)),
+            "divida_total": self._extract_year_map(balance_sheet, ("Total Debt",)),
+            "caixa": self._extract_year_map(
+                balance_sheet,
+                ("Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"),
+            ),
+            "patrimonio_liquido": self._extract_year_map(
+                balance_sheet, ("Stockholders Equity", "Common Stock Equity")
+            ),
+            "acoes_emitidas": self._extract_year_map(
+                balance_sheet, ("Ordinary Shares Number", "Share Issued")
+            ),
+            "capital_investido": self._extract_year_map(balance_sheet, ("Invested Capital",)),
+            "depreciacao_amortizacao": self._extract_year_map(
+                cashflow,
+                ("Depreciation And Amortization", "Depreciation Amortization Depletion"),
+            ),
+        }
+
+        years = sorted({year for mapping in series_by_field.values() for year in mapping})
+        annuals: list[AnnualFinancials] = []
+        for year in years:
+            values = {field: mapping.get(year) for field, mapping in series_by_field.items()}
+            if any(value is not None for value in values.values()):
+                annuals.append(AnnualFinancials(ano=year, **values))
+
+        return CompanyStatements(anos=tuple(annuals), fonte="Yahoo Finance")
+
+    @classmethod
+    def _extract_year_map(cls, frame, labels: tuple[str, ...]) -> dict[int, float]:
+        row = cls._extract_statement_row(frame, labels)
+        if row is None:
+            return {}
+        result: dict[int, float] = {}
+        for col, value in row:
+            year = cls._extract_year(col)
+            amount = cls._finite_float(value)
+            if year is not None and amount is not None:
+                result[year] = amount
+        return result
+
+    @staticmethod
+    def _extract_statement_row(frame, labels: tuple[str, ...]) -> list[tuple[object, object]] | None:
+        if frame is None:
+            return None
+        if hasattr(frame, "empty") and frame.empty:
+            return None
+        if hasattr(frame, "index") and hasattr(frame, "loc"):
+            for label in labels:
+                if label in frame.index:
+                    row = frame.loc[label]
+                    if hasattr(row, "items"):
+                        return list(row.items())
+        if isinstance(frame, dict):
+            for label in labels:
+                if label in frame and isinstance(frame[label], dict):
+                    return list(frame[label].items())
+        return None
+
+    @classmethod
+    def _extract_latest_metric(cls, frame, labels: tuple[str, ...]) -> float | None:
+        row = cls._extract_statement_row(frame, labels)
+        if not row:
+            return None
+        sortable = []
+        for col, value in row:
+            amount = cls._finite_float(value)
+            if amount is None:
+                continue
+            year = cls._extract_year(col)
+            sortable.append((year if year is not None else -1, str(col), amount))
+        if not sortable:
+            return None
+        sortable.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        return sortable[0][2]
+
+    @staticmethod
+    def _extract_year(col: object) -> int | None:
+        if hasattr(col, "year"):
+            try:
+                return int(col.year)
+            except (TypeError, ValueError):
+                return None
+        text = str(col).strip()
+        if len(text) >= 4 and text[:4].isdigit():
+            return int(text[:4])
+        return None
+
+    @staticmethod
+    def _finite_float(value: object) -> float | None:
+        if value is None:
+            return None
+        try:
+            amount = float(value)
+        except (TypeError, ValueError):
+            return None
+        return amount if isfinite(amount) else None
 
     def get_price(self, ticker: str) -> float | None:
         """Consulta apenas o preço atual, sem o histórico de dividendos."""
