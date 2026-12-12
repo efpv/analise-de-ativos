@@ -25,6 +25,7 @@ class Fundamentals:
     payout: float | None = None
     setor: str | None = None
     industria: str | None = None
+    lpa: float | None = None
 
 
 @dataclass(frozen=True)

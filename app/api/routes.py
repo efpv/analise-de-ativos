@@ -11,7 +11,16 @@ from google.auth.exceptions import DefaultCredentialsError
 
 from app.core.config import settings
 from app.repositories.valuation_repository import ValuationRepository
+from app.models.bank_screening import BankScreeningItem
 from app.models.valuation import DividendPeriod, Valuation
+from app.schemas.bank_screening import (
+    BankFilters,
+    BankHighlight,
+    BankHighlights,
+    BankScreeningItemResponse,
+    BankScreeningResponse,
+    ScoreDetail,
+)
 from app.schemas.cash_yield import (
     AnaliseResponse, CashYieldItem, CashYieldResponse, CriterioResponse, NoticiasResponse, PrecoTetoResponse,
     YearYieldResponse,
@@ -25,6 +34,12 @@ from app.schemas.valuation import (
     ProfilePrices,
     RankingResponse,
     ValuationResponse,
+)
+from app.services.bank_screening_service import (
+    PESOS as BANK_SCORE_WEIGHTS,
+    BankScreeningService,
+    pilot_bank_tickers,
+    rank_items as rank_bank_items,
 )
 from app.services.bazin_analysis import analyze
 from app.services.cash_yield_service import CashYieldService
@@ -43,6 +58,7 @@ ticker_service = TickerService()
 valuation_service = ValuationService()
 sector_peer_service = SectorPeerService()
 cash_yield_service = CashYieldService(ticker_service)
+bank_screening_service = BankScreeningService(ticker_service)
 news_service = NewsService()
 CASH_YIELD_LIMIT = 30
 RANKING_TICKERS = ("BBAS3", "BBSE3", "ITSA4", "PETR4", "TAEE11", "CMIG4", "TRPL4", "SAPR4")
@@ -439,3 +455,189 @@ def cash_yield_update_page(request: Request):
     return templates.TemplateResponse(
         request, "cash_yield_update.html", {"ranking_enabled": settings.ranking_enabled}
     )
+
+
+def _bank_screening_filter(
+    items: tuple[BankScreeningItem, ...] | list[BankScreeningItem],
+    filtros: BankFilters,
+) -> list[BankScreeningItem]:
+    filtered: list[BankScreeningItem] = []
+    for item in items:
+        ind = item.indicadores
+        if filtros.roe_min is not None and (ind.roe is None or ind.roe < filtros.roe_min):
+            continue
+        if filtros.p_vp_max is not None and (ind.p_vp is None or ind.p_vp > filtros.p_vp_max):
+            continue
+        if filtros.dy_min is not None and (ind.dy is None or ind.dy < filtros.dy_min):
+            continue
+        if filtros.cagr_min is not None and (ind.cagr_lucros is None or ind.cagr_lucros < filtros.cagr_min):
+            continue
+        if filtros.score_min is not None and (item.score is None or item.score < filtros.score_min):
+            continue
+        if filtros.somente_aprovados and not item.aprovado:
+            continue
+        filtered.append(item)
+    return filtered
+
+
+def _pick_bank_highlight(
+    items: list[BankScreeningItem],
+    extractor,
+    unit: str,
+    minimize: bool = False,
+) -> BankHighlight | None:
+    candidates = [(item, extractor(item)) for item in items]
+    valid = [(item, value) for item, value in candidates if value is not None]
+    if not valid:
+        return None
+    best_item, best_value = max(
+        valid,
+        key=lambda pair: (
+            -pair[1] if minimize else pair[1],
+            pair[0].score if pair[0].score is not None else float("-inf"),
+            "".join(chr(255 - ord(c)) for c in pair[0].ticker),
+        ),
+    )
+    return BankHighlight(
+        ticker=best_item.ticker,
+        empresa=best_item.empresa,
+        valor=round(best_value, 2),
+        unidade=unit,
+        score=round(best_item.score, 1) if best_item.score is not None else None,
+    )
+
+
+def _bank_screening_highlights(items: list[BankScreeningItem]) -> BankHighlights:
+    if not items:
+        return BankHighlights()
+    return BankHighlights(
+        melhor_roe=_pick_bank_highlight(items, lambda item: item.indicadores.roe, "%"),
+        banco_mais_barato=_pick_bank_highlight(
+            items,
+            lambda item: item.indicadores.p_vp if item.indicadores.p_vp is not None and item.indicadores.p_vp > 0 else None,
+            "x",
+            minimize=True,
+        ),
+        melhor_dy=_pick_bank_highlight(items, lambda item: item.indicadores.dy, "%"),
+        maior_crescimento=_pick_bank_highlight(items, lambda item: item.indicadores.cagr_lucros, "%"),
+    )
+
+
+def _bank_screening_response(filtros: BankFilters | None = None) -> BankScreeningResponse:
+    active_filters = filtros or BankFilters()
+    running, processed, total, snapshot = bank_screening_service.status()
+    filtered = rank_bank_items(_bank_screening_filter(snapshot.itens, active_filters)) if snapshot else []
+    highlights = _bank_screening_highlights(filtered)
+
+    response_items = [
+        BankScreeningItemResponse(
+            posicao=position,
+            ticker=item.ticker,
+            empresa=item.empresa,
+            categoria=item.categoria,
+            preco_atual=round(item.preco_atual, 2),
+            score=round(item.score, 1) if item.score is not None else None,
+            classificacao=item.classificacao,
+            aprovado=item.aprovado,
+            elegivel=item.elegivel,
+            motivos=list(item.motivos),
+            roe=round(item.indicadores.roe, 2) if item.indicadores.roe is not None else None,
+            roe_origem=item.indicadores.roe_origem,
+            p_vp=round(item.indicadores.p_vp, 2) if item.indicadores.p_vp is not None else None,
+            p_vp_origem=item.indicadores.p_vp_origem,
+            dy=round(item.indicadores.dy, 2) if item.indicadores.dy is not None else None,
+            dy_origem=item.indicadores.dy_origem,
+            cagr_lucros=(
+                round(item.indicadores.cagr_lucros, 2)
+                if item.indicadores.cagr_lucros is not None
+                else None
+            ),
+            cagr_ano_inicial=item.indicadores.cagr_ano_inicial,
+            cagr_ano_final=item.indicadores.cagr_ano_final,
+            cagr_janela_anos=item.indicadores.cagr_janela_anos,
+            lpa=round(item.indicadores.lpa, 2) if item.indicadores.lpa is not None else None,
+            lpa_origem=item.indicadores.lpa_origem,
+            lpa_yield=(
+                round(item.indicadores.lpa_yield, 2)
+                if item.indicadores.lpa_yield is not None
+                else None
+            ),
+            status_roe=item.status_roe,
+            status_p_vp=item.status_p_vp,
+            status_dy=item.status_dy,
+            status_cagr=item.status_cagr,
+            status_lpa=item.status_lpa,
+            score_detalhe=ScoreDetail(
+                normalizados=dict(item.normalizados),
+                pesos=dict(BANK_SCORE_WEIGHTS),
+                contribuicoes=dict(item.contribuicoes),
+            ),
+            fonte=item.fonte,
+            avisos=list(item.avisos),
+        )
+        for position, item in enumerate(filtered, start=1)
+    ]
+
+    if snapshot:
+        warnings = list(snapshot.avisos)
+    else:
+        cache_warnings = list(getattr(bank_screening_service, "cache_warnings", ()))
+        if cache_warnings:
+            warnings = cache_warnings
+        elif not running:
+            warnings = ['O ranking bancário ainda não foi gerado. Clique em "Gerar ranking" para iniciar a análise.']
+        else:
+            warnings = []
+
+    return BankScreeningResponse(
+        status="calculando" if running else "pronto" if snapshot else "vazio",
+        processados=processed,
+        total=total,
+        atualizado_em=snapshot.atualizado_em if snapshot else None,
+        total_candidatos=snapshot.total_candidatos if snapshot else None,
+        total_bancos=snapshot.total_bancos if snapshot else None,
+        total_analisados=snapshot.total_analisados if snapshot else None,
+        total_aprovados=snapshot.total_aprovados if snapshot else None,
+        total_falhas=snapshot.total_falhas if snapshot else None,
+        total_filtrados=len(response_items),
+        filtros=active_filters,
+        destaques=highlights,
+        itens=response_items,
+        avisos=warnings,
+    )
+
+
+@router.get("/bancos", response_class=HTMLResponse)
+def bank_screening_page(request: Request):
+    return templates.TemplateResponse(
+        request, "bank_screening.html", {"ranking_enabled": settings.ranking_enabled}
+    )
+
+
+@router.get("/api/v1/bancos/screening", response_model=BankScreeningResponse)
+def get_bank_screening(
+    roe_min: float | None = Query(default=None, ge=-100, le=100),
+    p_vp_max: float | None = Query(default=None, gt=0, le=20),
+    dy_min: float | None = Query(default=None, ge=0, le=100),
+    cagr_min: float | None = Query(default=None, ge=-100, le=100),
+    score_min: float | None = Query(default=None, ge=0, le=100),
+    somente_aprovados: bool = Query(default=False),
+):
+    filtros = BankFilters(
+        roe_min=roe_min,
+        p_vp_max=p_vp_max,
+        dy_min=dy_min,
+        cagr_min=cagr_min,
+        score_min=score_min,
+        somente_aprovados=somente_aprovados,
+    )
+    return _bank_screening_response(filtros)
+
+
+@router.post("/api/v1/bancos/screening/refresh", response_model=BankScreeningResponse, status_code=202)
+def refresh_bank_screening(escopo: Literal["universo", "piloto"] = Query(default="universo")):
+    if escopo == "piloto":
+        bank_screening_service.start(tickers=pilot_bank_tickers(), escopo="piloto")
+    else:
+        bank_screening_service.start(escopo="universo")
+    return _bank_screening_response()
