@@ -8,6 +8,7 @@ import httpx
 
 from app.core.config import settings
 from app.models.bank_screening import AnnualProfit, BankStatements
+from app.models.company_screening import AnnualFinancials, CompanyStatements
 from app.models.valuation import AssetData, DividendPayment, Fundamentals
 
 logger = logging.getLogger(__name__)
@@ -113,6 +114,8 @@ class ApiClient:
             "currentPrice", "regularMarketPrice", "previousClose"
         )
         roe = number("returnOnEquity")
+        margem_liquida = number("profitMargins")
+        margem_ebitda = number("ebitdaMargins")
         return Fundamentals(
             divida_liquida=debt - cash if debt is not None and cash is not None else None,
             ebitda=number("ebitda"),
@@ -126,6 +129,14 @@ class ApiClient:
             setor=str(info["sector"]) if info.get("sector") else None,
             industria=str(info["industry"]) if info.get("industry") else None,
             lpa=number("trailingEps"),
+            p_l=number("trailingPE"),
+            valor_mercado=number("marketCap"),
+            margem_liquida=margem_liquida * 100 if margem_liquida is not None else None,
+            margem_ebitda=margem_ebitda * 100 if margem_ebitda is not None else None,
+            ev_ebitda=number("enterpriseToEbitda"),
+            receita=number("totalRevenue"),
+            lucro_liquido=number("netIncomeToCommon"),
+            acoes_emitidas=number("sharesOutstanding"),
         )
 
     def get_bank_statements(self, ticker: str) -> BankStatements | None:
@@ -192,6 +203,92 @@ class ApiClient:
             acoes_emitidas=shares,
             fonte="Yahoo Finance",
         )
+
+    def get_company_statements(self, ticker: str) -> CompanyStatements | None:
+        """Demonstrativos anuais do Yahoo para o screening universal; None em falha."""
+        timeout = settings.company_statements_timeout if settings.company_statements_timeout > 0 else 20.0
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                return executor.submit(self._company_statements_from_yahoo, ticker).result(timeout=timeout)
+        except TimeoutError:
+            logger.warning(
+                "Timeout na consulta de demonstrativos empresariais ao Yahoo Finance: ticker=%s",
+                ticker,
+                extra={"ticker": ticker, "provider": "yahoo"},
+            )
+        except YAHOO_EXCEPTIONS + (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RuntimeError,
+        ) as exc:
+            logger.warning(
+                "Falha na consulta de demonstrativos empresariais: ticker=%s tipo=%s",
+                ticker,
+                type(exc).__name__,
+                extra={"ticker": ticker, "provider": "yahoo", "error_type": type(exc).__name__},
+            )
+        return None
+
+    def _company_statements_from_yahoo(self, ticker: str) -> CompanyStatements | None:
+        try:
+            import yfinance as yf
+        except ImportError:
+            return None
+
+        stock = yf.Ticker(f"{ticker}.SA")
+        income_stmt = getattr(stock, "income_stmt", None)
+        balance_sheet = getattr(stock, "balance_sheet", None)
+        cashflow = getattr(stock, "cashflow", None)
+
+        series_by_field: dict[str, dict[int, float]] = {
+            "receita": self._extract_year_map(income_stmt, ("Total Revenue", "Operating Revenue")),
+            "lucro_liquido": self._extract_year_map(income_stmt, ("Net Income", "NetIncome")),
+            "ebit": self._extract_year_map(income_stmt, ("EBIT", "Operating Income")),
+            "ebitda": self._extract_year_map(income_stmt, ("EBITDA", "Normalized EBITDA")),
+            "lucro_antes_imposto": self._extract_year_map(income_stmt, ("Pretax Income", "Income Before Tax")),
+            "imposto": self._extract_year_map(income_stmt, ("Tax Provision",)),
+            "divida_total": self._extract_year_map(balance_sheet, ("Total Debt",)),
+            "caixa": self._extract_year_map(
+                balance_sheet,
+                ("Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"),
+            ),
+            "patrimonio_liquido": self._extract_year_map(
+                balance_sheet, ("Stockholders Equity", "Common Stock Equity")
+            ),
+            "acoes_emitidas": self._extract_year_map(
+                balance_sheet, ("Ordinary Shares Number", "Share Issued")
+            ),
+            "capital_investido": self._extract_year_map(balance_sheet, ("Invested Capital",)),
+            "depreciacao_amortizacao": self._extract_year_map(
+                cashflow,
+                ("Depreciation And Amortization", "Depreciation Amortization Depletion"),
+            ),
+        }
+
+        years = sorted({year for mapping in series_by_field.values() for year in mapping})
+        annuals: list[AnnualFinancials] = []
+        for year in years:
+            values = {field: mapping.get(year) for field, mapping in series_by_field.items()}
+            if any(value is not None for value in values.values()):
+                annuals.append(AnnualFinancials(ano=year, **values))
+
+        return CompanyStatements(anos=tuple(annuals), fonte="Yahoo Finance")
+
+    @classmethod
+    def _extract_year_map(cls, frame, labels: tuple[str, ...]) -> dict[int, float]:
+        row = cls._extract_statement_row(frame, labels)
+        if row is None:
+            return {}
+        result: dict[int, float] = {}
+        for col, value in row:
+            year = cls._extract_year(col)
+            amount = cls._finite_float(value)
+            if year is not None and amount is not None:
+                result[year] = amount
+        return result
 
     @staticmethod
     def _extract_statement_row(frame, labels: tuple[str, ...]) -> list[tuple[object, object]] | None:
