@@ -14,4 +14,5 @@ jobs:
     uses: efpv/pipeline-cicd/.github/workflows/reusable-pr-validation.yml@v1
     with:
       base_branch: develop
+      branch_pattern: ".*"
       python_lint_command: "python -m compileall -q app src"

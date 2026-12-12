@@ -14,6 +14,11 @@ class Settings:
     firestore_project: str = os.getenv("FIRESTORE_PROJECT", "")
     firestore_prefix: str = os.getenv("FIRESTORE_PREFIX", "")
     ranking_enabled: bool = os.getenv("ENABLE_RANKING", "false").strip().lower() == "true"
+    bank_screening_cache_path: str = os.getenv("BANK_SCREENING_CACHE_PATH", "data/bank_screening_cache.json")
+    bank_screening_universe_path: str = os.getenv("BANK_SCREENING_UNIVERSE_PATH", "data/bancos_universo.json")
+    bank_screening_workers: int = int(os.getenv("BANK_SCREENING_WORKERS", "4"))
+    bank_screening_pilot_tickers: str = os.getenv("BANK_SCREENING_PILOT_TICKERS", "BBAS3,ITUB4,BBDC4,SANB11")
+    bank_statements_timeout: float = float(os.getenv("BANK_STATEMENTS_TIMEOUT", "15"))
 
 
 settings = Settings()
