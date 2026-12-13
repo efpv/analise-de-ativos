@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 def test_home_page_renderiza_filtros_de_noticias(monkeypatch):
     monkeypatch.setattr(routes, "settings", SimpleNamespace(ranking_enabled=False))
-    response = TestClient(app).get("/")
+    response = TestClient(app).get("/noticias")
 
     assert response.status_code == 200
     assert "Radar de notícias" in response.text

@@ -79,6 +79,10 @@ def _active_filters_summary(filtros: CompanyFilters) -> str:
         parts.append(f"Dív/EBITDA<={_fmt_pt(filtros.divida_liquida_ebitda_max, 2)}")
     if filtros.dy_min is not None:
         parts.append(f"DY>={_fmt_pt(filtros.dy_min)}%")
+    if filtros.cagr_min is not None:
+        parts.append(f"CAGR>={_fmt_pt(filtros.cagr_min)}%")
+    if filtros.cash_yield_min is not None:
+        parts.append(f"CashYield>={_fmt_pt(filtros.cash_yield_min)}%")
     if filtros.somente_aprovadas:
         parts.append("Somente aprovadas")
     if filtros.incluir_reprovadas:

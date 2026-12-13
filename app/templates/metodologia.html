@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f7fb">
+  <title>Metodologia | Análise Ativos</title>
+  <link rel="stylesheet" href="/static/styles.css?v=18">
+</head>
+<body data-theme="dark">
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/empresas" aria-label="Análise Ativos - início">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>
+          <span class="eyebrow">Análise fundamentalista</span>
+          <strong class="brand-title">Análise Ativos</strong>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="/empresas">Empresas</a>
+        <a href="/bancos">Bancos</a>
+        <a href="/noticias">Notícias</a>
+        <a href="/metodologia" aria-current="page">Metodologia</a>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema claro" title="Alternar tema">
+        <span aria-hidden="true">◐</span><span class="theme-label">Tema</span>
+      </button>
+    </header>
+
+    <section class="page-section">
+      <div class="section-heading">
+        <p class="eyebrow">Transparência dos dados</p>
+        <h1>Metodologia de análise</h1>
+        <p class="section-subtitle">Como a Análise Ativos avalia empresas e bancos, quais fórmulas utiliza e quais são os limites de cada indicador.</p>
+      </div>
+      <div class="methodology-notice">
+        <strong>Em poucas palavras:</strong> a plataforma combina indicadores fundamentalistas, um score proprietário e valuation por dividendos para ajudar a comparar ativos da B3. Nenhum indicador isolado é uma recomendação de investimento.
+      </div>
+      <nav class="jump-links" aria-label="Seções desta página">
+        <a class="secondary-button" href="#criterios">Critérios</a>
+        <a class="secondary-button" href="#formulas">Fórmulas</a>
+        <a class="secondary-button" href="#fontes">Fontes</a>
+        <a class="secondary-button" href="#limitacoes">Limitações</a>
+      </nav>
+    </section>
+
+    <section id="criterios" class="page-section info-section">
+      <div class="section-heading">
+        <p class="eyebrow">O que é avaliado</p>
+        <h2>Critérios de avaliação</h2>
+      </div>
+      <article class="panel">
+        <dl class="interpretation-list">
+          <div><dt>Score proprietário (0–100)</dt><dd>Composto por ROE (25%), ROIC (25%), CAGR de lucros (20%), Margem Líquida (10%), Dívida Líquida/EBITDA (10%), P/L (5%) e P/VP (5%). Cada indicador é normalizado em uma escala de 0 a 100 antes da ponderação.</dd></div>
+          <div><dt>ROE</dt><dd>Retorno sobre o patrimônio líquido. Mede a eficiência da empresa em gerar lucro com o capital dos acionistas. No screener, ROE maior indica melhor rentabilidade.</dd></div>
+          <div><dt>P/VP</dt><dd>Preço sobre valor patrimonial. Indica quanto o mercado paga por cada real de patrimônio líquido. Serve como referência de valuation, não como regra isolada de compra.</dd></div>
+          <div><dt>Dividend Yield</dt><dd>Proventos distribuídos nos últimos 12 meses divididos pelo preço atual. Mostra o retorno em caixa, mas não garante recorrência futura.</dd></div>
+          <div><dt>CAGR</dt><dd>Crescimento anual composto dos lucros ao longo de até cinco anos fiscais consecutivos. Exige histórico mínimo de quatro observações anuais.</dd></div>
+          <div><dt>Liquidez</dt><dd>Volume financeiro negociado. Ajuda a avaliar a facilidade de entrar e sair de uma posição sem distorcer o preço.</dd></div>
+          <div><dt>Endividamento</dt><dd>Dívida líquida dividida pelo EBITDA. Indica quantos anos de geração de caixa operacional seriam necessários para quitar a dívida líquida.</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section id="formulas" class="page-section info-section">
+      <div class="section-heading">
+        <p class="eyebrow">Como os números são calculados</p>
+        <h2>Fórmulas utilizadas</h2>
+      </div>
+      <article class="panel">
+        <dl class="data-list">
+          <div><dt>ROE</dt><dd><code>Lucro Líquido TTM ÷ Patrimônio Líquido mais recente × 100</code></dd></div>
+          <div><dt>P/VP</dt><dd><code>Preço atual ÷ Valor Patrimonial por Ação</code></dd></div>
+          <div><dt>Dividend Yield</dt><dd><code>(Dividendos + JCP dos últimos 12 meses) ÷ Preço atual × 100</code></dd></div>
+          <div><dt>CAGR de lucros</dt><dd><code>((Lucro final ÷ Lucro inicial) ^ (1 ÷ número de anos) − 1) × 100</code></dd></div>
+          <div><dt>Preço Teto Bazin</dt><dd><code>Dividendos anuais por ação ÷ taxa mínima de retorno</code> — a taxa padrão é 6% ao ano, configurável na calculadora.</dd></div>
+          <div><dt>Margem de segurança</dt><dd><code>(Preço Teto ÷ Preço atual − 1) × 100</code></dd></div>
+          <div><dt>Cash Yield</dt><dd>Retorno em caixa estimado pelo dividend yield anual do ativo. No screener, funciona como filtro complementar de renda.</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section id="fontes" class="page-section info-section">
+      <div class="section-heading">
+        <p class="eyebrow">Origem dos números</p>
+        <h2>Fontes dos dados</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="source-table">
+          <thead>
+            <tr><th scope="col">Fonte</th><th scope="col">O que fornece</th><th scope="col">Atenção</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Yahoo Finance</strong></td>
+              <td>Preço, dividendos, demonstrativos anuais e indicadores de balanço.</td>
+              <td>Pode informar data ex-dividendo em vez da data de pagamento e sofrer atrasos.</td>
+            </tr>
+            <tr>
+              <td><strong>Demonstrações financeiras públicas</strong></td>
+              <td>Receita, lucro, EBITDA, patrimônio líquido, dívida e capital investido.</td>
+              <td>Empresas podem revisar balanços; os valores refletem a última atualização disponível.</td>
+            </tr>
+            <tr>
+              <td><strong>RSS de notícias</strong></td>
+              <td>Manchetes e resumos de veículos públicos para contextualizar o mercado.</td>
+              <td>Títulos e links pertencem às fontes originais e precisam ser conferidos na publicação.</td>
+            </tr>
+            <tr>
+              <td><strong>Catálogo local da B3</strong></td>
+              <td>Lista de tickers, nomes e tipos de ativos usada na busca e no universo do screener.</td>
+              <td>É um retrato salvo no projeto e não cobre toda a B3.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="limitacoes" class="page-section info-section">
+      <div class="section-heading">
+        <p class="eyebrow">Uso responsável</p>
+        <h2>Limitações</h2>
+      </div>
+      <div class="warning-list">
+        <strong>Antes de decidir, lembre-se:</strong>
+        <ul>
+          <li>Os dados podem possuir atraso em relação ao mercado.</li>
+          <li>Empresas podem revisar balanços e reapresentar resultados.</li>
+          <li>Indicadores históricos não garantem resultados futuros.</li>
+          <li>Indicadores e scores não constituem recomendação de investimento.</li>
+          <li>O catálogo local pode não incluir todos os ativos negociados na B3.</li>
+          <li>ROIC e Dívida Líquida/EBITDA não se aplicam ao setor financeiro; bancos são avaliados em uma página própria.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="disclaimer">
+      Esta ferramenta possui finalidade exclusivamente educacional. Os dados vêm de fontes externas e podem conter falhas ou atrasos. Não constitui recomendação de compra ou venda de ativos.
+      <a href="/empresas">Ir para o screener de empresas</a>
+    </footer>
+  </main>
+  <script>
+    const themeToggle = document.getElementById("theme-toggle");
+    const savedTheme = localStorage.getItem("bazin-theme");
+    const darkThemeEnabled = savedTheme !== "light";
+    document.body.dataset.theme = darkThemeEnabled ? "dark" : "light";
+    themeToggle.setAttribute("aria-label", darkThemeEnabled ? "Ativar tema claro" : "Ativar tema escuro");
+    themeToggle.addEventListener("click", () => {
+      const dark = document.body.dataset.theme !== "dark";
+      document.body.dataset.theme = dark ? "dark" : "light";
+      localStorage.setItem("bazin-theme", dark ? "dark" : "light");
+      themeToggle.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
+    });
+  </script>
+</body>
+</html>

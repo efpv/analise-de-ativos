@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api import routes
@@ -136,8 +137,10 @@ def test_pagina_empresas_e_navegacao(monkeypatch):
     assert "company-filters" in response.text
     assert "company-summary-total" in response.text
     assert '<a href="/empresas" aria-current="page">Empresas</a>' in response.text
+    for href in ("/bancos", "/noticias", "/metodologia"):
+        assert f'href="{href}"' in response.text
 
-    for path in ("/", "/calculadora", "/cash-yield", "/bancos", "/como-funciona"):
+    for path in ("/noticias", "/calculadora", "/cash-yield", "/bancos", "/como-funciona"):
         page = client.get(path)
         assert page.status_code == 200
         assert '<a href="/empresas">Empresas</a>' in page.text
@@ -184,7 +187,15 @@ def test_get_company_screening_filtros_ordenacao_e_reprovadas(monkeypatch):
     assert [i["ticker"] for i in client.get("/api/v1/empresas/screening?margem_liquida_min=16").json()["itens"]] == ["WEGE3"]
     assert [i["ticker"] for i in client.get("/api/v1/empresas/screening?divida_liquida_ebitda_max=0.5").json()["itens"]] == ["ABEV3"]
     assert [i["ticker"] for i in client.get("/api/v1/empresas/screening?dy_min=5").json()["itens"]] == ["ABEV3"]
+    assert [i["ticker"] for i in client.get("/api/v1/empresas/screening?cagr_min=15").json()["itens"]] == ["WEGE3"]
+    assert [i["ticker"] for i in client.get("/api/v1/empresas/screening?cash_yield_min=5").json()["itens"]] == ["ABEV3"]
     assert [i["ticker"] for i in client.get("/api/v1/empresas/screening?somente_aprovadas=true").json()["itens"]] == ["WEGE3", "ABEV3"]
+
+    valuation = data["itens"][0]
+    assert valuation["preco_teto_bazin"] == pytest.approx(36.5, abs=0.01)
+    assert valuation["margem_seguranca"] == pytest.approx(-30.0, abs=0.1)
+    assert valuation["cash_yield"] == pytest.approx(4.2)
+    assert valuation["status_valuation"] == "cara"
 
     with_rej = client.get("/api/v1/empresas/screening?incluir_reprovadas=true").json()
     assert [i["ticker"] for i in with_rej["itens"]] == ["WEGE3", "ABEV3", "MGLU3"]

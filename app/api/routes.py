@@ -432,19 +432,34 @@ def get_market_data(
     )
 
 
-@router.get("/como-funciona", response_class=HTMLResponse)
-def data_sources_page(request: Request):
+@router.get("/metodologia", response_class=HTMLResponse)
+def methodology_page(request: Request):
     return templates.TemplateResponse(
-        request, "fontes_dados.html", {"ranking_enabled": settings.ranking_enabled}
+        request, "metodologia.html", {"ranking_enabled": settings.ranking_enabled}
     )
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.get("/como-funciona", response_class=HTMLResponse)
+def data_sources_page(request: Request):
+    # Mantido como alias histórico da página de metodologia.
+    return templates.TemplateResponse(
+        request, "metodologia.html", {"ranking_enabled": settings.ranking_enabled}
+    )
+
+
+@router.get("/noticias", response_class=HTMLResponse)
 def home(request: Request):
     return templates.TemplateResponse(
         request,
         "home.html",
         {"ranking_enabled": settings.ranking_enabled, "news_categories": HOME_CATEGORIES},
+    )
+
+
+@router.get("/", response_class=HTMLResponse)
+def home_page(request: Request):
+    return templates.TemplateResponse(
+        request, "company_screening.html", {"ranking_enabled": settings.ranking_enabled}
     )
 
 
@@ -667,6 +682,22 @@ def refresh_bank_screening(escopo: Literal["universo", "piloto"] = Query(default
     return _bank_screening_response()
 
 
+def _company_bazin_valuation(
+    preco_atual: float,
+    dividend_yield: float | None,
+    taxa: float | None = None,
+) -> tuple[float | None, float | None, str]:
+    """Deriva preço teto, margem de segurança e status de valuation a partir do DY."""
+    rate = taxa if taxa and taxa > 0 else getattr(settings, "bazin_rate", 0.06)
+    if preco_atual <= 0 or dividend_yield is None or dividend_yield < 0 or rate <= 0:
+        return None, None, "indisponivel"
+    dpa = preco_atual * dividend_yield / 100
+    teto = dpa / rate
+    margem = (teto / preco_atual - 1) * 100
+    status = "barata" if margem > 10 else "cara" if margem < -10 else "justa"
+    return round(teto, 2), round(margem, 2), status
+
+
 def _company_screening_filter(
     items: tuple[CompanyScreeningItem, ...] | list[CompanyScreeningItem],
     filtros: CompanyFilters,
@@ -703,6 +734,13 @@ def _company_screening_filter(
         ):
             continue
         if filtros.dy_min is not None and (ind.dy is None or ind.dy < filtros.dy_min):
+            continue
+        if filtros.cagr_min is not None and (
+            ind.cagr_lucros is None or ind.cagr_lucros < filtros.cagr_min
+        ):
+            continue
+        # O cash-yield do screener usa o dividend yield anual como retorno em caixa.
+        if filtros.cash_yield_min is not None and (ind.dy is None or ind.dy < filtros.cash_yield_min):
             continue
         filtered.append(item)
     return filtered
@@ -767,8 +805,12 @@ def _company_screening_response(filtros: CompanyFilters | None = None) -> Compan
     summary = _company_screening_summary(snapshot, filtered)
     facets = _company_screening_facets(snapshot)
 
-    response_items = [
-        CompanyScreeningItemResponse(
+    response_items = []
+    for position, item in ordered_rows:
+        preco_teto, margem_seguranca, status_valuation = _company_bazin_valuation(
+            item.preco_atual, item.indicadores.dy
+        )
+        response_items.append(CompanyScreeningItemResponse(
             posicao=position,
             ticker=item.ticker,
             empresa=item.empresa,
@@ -860,9 +902,15 @@ def _company_screening_response(filtros: CompanyFilters | None = None) -> Compan
             avisos=list(item.avisos),
             classes_ignoradas=list(item.classes_ignoradas),
             volume_financeiro=item.volume_financeiro,
-        )
-        for position, item in ordered_rows
-    ]
+            preco_teto_bazin=preco_teto,
+            margem_seguranca=margem_seguranca,
+            cash_yield=(
+                round(item.indicadores.dy, 2)
+                if item.indicadores.dy is not None
+                else None
+            ),
+            status_valuation=status_valuation,
+        ))
 
     if snapshot:
         warnings = list(snapshot.avisos)
@@ -906,6 +954,8 @@ def _build_company_filters(
     margem_liquida_min: float | None,
     divida_liquida_ebitda_max: float | None,
     dy_min: float | None,
+    cagr_min: float | None,
+    cash_yield_min: float | None,
     somente_aprovadas: bool,
     incluir_reprovadas: bool,
     ordenar_por: CompanySortField,
@@ -922,6 +972,8 @@ def _build_company_filters(
         margem_liquida_min=margem_liquida_min,
         divida_liquida_ebitda_max=divida_liquida_ebitda_max,
         dy_min=dy_min,
+        cagr_min=cagr_min,
+        cash_yield_min=cash_yield_min,
         somente_aprovadas=somente_aprovadas,
         incluir_reprovadas=incluir_reprovadas,
         ordenar_por=ordenar_por,
@@ -948,6 +1000,8 @@ def get_company_screening(
     margem_liquida_min: float | None = Query(default=None, ge=-100, le=100),
     divida_liquida_ebitda_max: float | None = Query(default=None, ge=-100, le=100),
     dy_min: float | None = Query(default=None, ge=0, le=100),
+    cagr_min: float | None = Query(default=None, ge=-100, le=100),
+    cash_yield_min: float | None = Query(default=None, ge=0, le=100),
     somente_aprovadas: bool = Query(default=False),
     incluir_reprovadas: bool = Query(default=False),
     ordenar_por: CompanySortField = Query(default="score"),
@@ -964,6 +1018,8 @@ def get_company_screening(
         margem_liquida_min=margem_liquida_min,
         divida_liquida_ebitda_max=divida_liquida_ebitda_max,
         dy_min=dy_min,
+        cagr_min=cagr_min,
+        cash_yield_min=cash_yield_min,
         somente_aprovadas=somente_aprovadas,
         incluir_reprovadas=incluir_reprovadas,
         ordenar_por=ordenar_por,
@@ -1001,6 +1057,8 @@ def export_company_screening(
     margem_liquida_min: float | None = Query(default=None, ge=-100, le=100),
     divida_liquida_ebitda_max: float | None = Query(default=None, ge=-100, le=100),
     dy_min: float | None = Query(default=None, ge=0, le=100),
+    cagr_min: float | None = Query(default=None, ge=-100, le=100),
+    cash_yield_min: float | None = Query(default=None, ge=0, le=100),
     somente_aprovadas: bool = Query(default=False),
     incluir_reprovadas: bool = Query(default=False),
     ordenar_por: CompanySortField = Query(default="score"),
@@ -1024,6 +1082,8 @@ def export_company_screening(
         margem_liquida_min=margem_liquida_min,
         divida_liquida_ebitda_max=divida_liquida_ebitda_max,
         dy_min=dy_min,
+        cagr_min=cagr_min,
+        cash_yield_min=cash_yield_min,
         somente_aprovadas=somente_aprovadas,
         incluir_reprovadas=incluir_reprovadas,
         ordenar_por=ordenar_por,

@@ -59,6 +59,10 @@ const sampleItems = [
     status_p_l: "bom",
     status_p_vp: "regular",
     status_dy: "regular",
+    preco_teto_bazin: 36.5,
+    margem_seguranca: -30.0,
+    cash_yield: 4.2,
+    status_valuation: "cara",
     score_detalhe: {
       normalizados: { roe: 94.0, roic: 94.0, cagr_lucros: 92.0, margem_liquida: 85.0, divida_liquida_ebitda: 92.0, p_l: 85.0, p_vp: 61.5 },
       pesos: { roe: 0.25, roic: 0.25, cagr_lucros: 0.2, margem_liquida: 0.1, divida_liquida_ebitda: 0.1, p_l: 0.05, p_vp: 0.05 },
@@ -117,6 +121,10 @@ const sampleItems = [
     status_p_l: "regular",
     status_p_vp: "regular",
     status_dy: "bom",
+    preco_teto_bazin: 64.58,
+    margem_seguranca: 416.6,
+    cash_yield: 6.2,
+    status_valuation: "barata",
     score_detalhe: { normalizados: {}, pesos: {}, contribuicoes: {} },
     fonte: "BRAPI + Yahoo Finance",
     avisos: [],
@@ -170,6 +178,7 @@ function setup(fetchImpl) {
       className: "",
       colSpan: 0,
       disabled: false,
+      checked: false,
       open: false,
       title: "",
       setAttribute(name, value) { this.attributes[name] = value; },
@@ -201,6 +210,10 @@ function setup(fetchImpl) {
     "company-margin-min": "0",
     "company-debt-max": "10",
     "company-dy-min": "0",
+    "company-cagr-min": "0",
+    "company-cash-yield-min": "0",
+    "company-only-approved": false,
+    "company-show-bazin": false,
   };
 
   for (const id of [
@@ -208,6 +221,9 @@ function setup(fetchImpl) {
     "company-screening-body", "company-filters", "company-sector", "company-segment",
     "company-score-min", "company-roe-min", "company-roic-min", "company-pl-max",
     "company-pvp-max", "company-margin-min", "company-debt-max", "company-dy-min",
+    "company-cagr-min", "company-cash-yield-min", "company-only-approved",
+    "company-show-bazin", "company-col-preco-teto", "company-col-cash-yield",
+    "company-col-margem",
     "company-filter-apply", "company-filter-clear", "company-summary-total",
     "company-summary-approved", "company-summary-best", "company-summary-average",
     "company-export-csv", "company-export-xlsx", "company-export-pdf",
@@ -216,6 +232,7 @@ function setup(fetchImpl) {
     const el = element();
     el.id = id;
     if (id in defaults) el.value = defaults[id];
+    if (typeof defaults[id] === "boolean") el.checked = defaults[id];
     elements.set(id, el);
     outputs.set(`output[for="${id}"]`, element());
   }
@@ -273,6 +290,8 @@ test("ids obrigatórios presentes no template e sem innerHTML no JS", () => {
     "company-screening-body", "company-filters", "company-sector", "company-segment",
     "company-score-min", "company-roe-min", "company-roic-min", "company-pl-max",
     "company-pvp-max", "company-margin-min", "company-debt-max", "company-dy-min",
+    "company-cagr-min", "company-cash-yield-min", "company-only-approved", "company-show-bazin",
+    "company-col-preco-teto", "company-col-cash-yield", "company-col-margem",
     "company-filter-apply", "company-filter-clear", "company-summary-total",
     "company-summary-approved", "company-summary-best", "company-summary-average",
     "company-export-csv", "company-export-xlsx", "company-export-pdf",
@@ -355,6 +374,44 @@ test("filtros default não enviam query e preenchidos enviam parâmetros correto
   assert.equal(elements.get("company-sector").value, "");
   assert.equal(elements.get("company-score-min").value, "0");
   assert.equal(fetchCalls[3].url, "/api/v1/empresas/screening");
+});
+
+test("filtros de cash yield, CAGR e aprovadas montam query", async () => {
+  const { elements, fetchCalls } = setup(() => Promise.resolve({ ok: true, json: async () => payload(sampleItems) }));
+  await flush();
+  await flush();
+
+  elements.get("company-only-approved").checked = true;
+  elements.get("company-cagr-min").value = "12";
+  elements.get("company-cash-yield-min").value = "5";
+  await elements.get("company-filters").listeners.submit({ preventDefault() {} });
+  await flush();
+
+  assert.equal(
+    fetchCalls.at(-1).url,
+    "/api/v1/empresas/screening?cagr_min=12&cash_yield_min=5&somente_aprovadas=true",
+  );
+});
+
+test("checkbox de preço teto exibe colunas de valuation e ajusta colspan", async () => {
+  const { elements } = setup(() => Promise.resolve({ ok: true, json: async () => payload(sampleItems) }));
+  await flush();
+  await flush();
+
+  const body = elements.get("company-screening-body");
+  assert.equal(body.children[0].children.length, 13);
+  assert.equal(elements.get("company-col-preco-teto").hidden, true);
+
+  elements.get("company-show-bazin").checked = true;
+  elements.get("company-show-bazin").listeners.change();
+  await flush();
+
+  const row1 = body.children[0];
+  assert.equal(row1.children.length, 16);
+  assert.match(row1.children[13].textContent, /36,50/);
+  assert.equal(row1.children[14].textContent, "4,2%");
+  assert.equal(row1.children[15].textContent, "-30,0%");
+  assert.equal(elements.get("company-col-preco-teto").hidden, false);
 });
 
 test("modal abre com detalhes, fecha e exportação envia formato e filtros", async () => {
