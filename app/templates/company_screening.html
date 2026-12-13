@@ -4,27 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f7fb">
-  <title>Empresas de Qualidade | Preço Justo Bazin</title>
-  <link rel="stylesheet" href="/static/styles.css?v=17">
+  <title>Empresas de Qualidade | Análise Ativos</title>
+  <link rel="stylesheet" href="/static/styles.css?v=18">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
     <header class="topbar">
-      <a class="brand" href="/" aria-label="Preço Justo Bazin - início">
-        <span class="brand-mark" aria-hidden="true">B</span>
+      <a class="brand" href="/empresas" aria-label="Análise Ativos - início">
+        <span class="brand-mark" aria-hidden="true">A</span>
         <span>
-          <span class="eyebrow">Análise de dividendos</span>
-          <strong class="brand-title">Preço Justo Bazin</strong>
+          <span class="eyebrow">Análise fundamentalista</span>
+          <strong class="brand-title">Análise Ativos</strong>
         </span>
       </a>
       <nav class="main-nav" aria-label="Navegação principal">
-        <a href="/">Notícias</a>
-        <a href="/calculadora">Calculadora</a>
-        <a href="/cash-yield">Cash-yield</a>
-        <a href="/bancos">Bancos</a>
         <a href="/empresas" aria-current="page">Empresas</a>
-        <a href="/como-funciona">Como funciona</a>
-        <a href="/ranking"{% if not ranking_enabled %} hidden{% endif %}>Ranking Bazin</a>
+        <a href="/bancos">Bancos</a>
+        <a href="/noticias">Notícias</a>
+        <a href="/metodologia">Metodologia</a>
       </nav>
       <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema claro" title="Alternar tema">
         <span aria-hidden="true">◐</span><span class="theme-label">Tema</span>
@@ -36,7 +33,7 @@
         <div>
           <p class="eyebrow">Screening fundamentalista</p>
           <h1>Empresas de Qualidade</h1>
-          <p class="section-subtitle">Empresas da B3 avaliadas por rentabilidade, crescimento, endividamento, margens e valuation.</p>
+          <p class="section-subtitle">Encontre empresas da B3 de qualidade por rentabilidade, crescimento, endividamento, margens, valuation e retorno em caixa.</p>
         </div>
         <button id="company-screening-refresh" class="secondary-button" type="button">Atualizar ranking</button>
       </div>
@@ -112,6 +109,22 @@
           <span>Dividend Yield mínimo (%): <output for="company-dy-min">0</output></span>
           <input id="company-dy-min" name="dy_min" type="range" min="0" max="20" step="0.5" value="0">
         </label>
+        <label for="company-cagr-min">
+          <span>CAGR mínimo (%): <output for="company-cagr-min">0</output></span>
+          <input id="company-cagr-min" name="cagr_min" type="range" min="0" max="40" step="1" value="0">
+        </label>
+        <label for="company-cash-yield-min">
+          <span>Cash Yield mínimo (%): <output for="company-cash-yield-min">0</output></span>
+          <input id="company-cash-yield-min" name="cash_yield_min" type="range" min="0" max="20" step="0.5" value="0">
+        </label>
+        <label class="checkbox-label" for="company-only-approved">
+          <input id="company-only-approved" name="somente_aprovadas" type="checkbox">
+          <span>Somente aprovadas</span>
+        </label>
+        <label class="checkbox-label" for="company-show-bazin">
+          <input id="company-show-bazin" type="checkbox">
+          <span>Exibir preço teto Bazin</span>
+        </label>
         <div class="company-filter-actions">
           <button id="company-filter-apply" class="secondary-button" type="submit">Aplicar</button>
           <button id="company-filter-clear" class="secondary-button" type="button">Limpar</button>
@@ -135,6 +148,9 @@
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="p_l">P/L</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="p_vp">P/VP</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="dy">DY</button></th>
+              <th scope="col" id="company-col-preco-teto" aria-sort="none" hidden><button class="sort-button" type="button" data-sort="preco_teto_bazin">Preço Teto</button></th>
+              <th scope="col" id="company-col-cash-yield" aria-sort="none" hidden><button class="sort-button" type="button" data-sort="cash_yield">Cash Yield</button></th>
+              <th scope="col" id="company-col-margem" aria-sort="none" hidden><button class="sort-button" type="button" data-sort="margem_seguranca">Margem de Segurança</button></th>
             </tr>
           </thead>
           <tbody id="company-screening-body">
@@ -152,6 +168,16 @@
       <dialog id="company-detail-modal" class="company-modal" aria-labelledby="company-detail-title">
       </dialog>
 
+      <article class="panel tools-panel">
+        <h3>Ferramentas complementares</h3>
+        <p class="rate-label">O screener já incorpora Cash Yield e preço teto Bazin. Para cálculos detalhados de um único ativo, use as ferramentas secundárias.</p>
+        <div class="section-actions">
+          <a class="secondary-button" href="/calculadora">Calculadora de Preço Justo</a>
+          <a class="secondary-button" href="/cash-yield">Lista Cash-yield</a>
+          <a class="secondary-button" href="/metodologia">Metodologia</a>
+        </div>
+      </article>
+
       <article class="panel interpretation">
         <h3>Critérios e limitações</h3>
         <dl class="interpretation-list">
@@ -167,6 +193,6 @@
 
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Indicadores fundamentalistas e dividendos históricos não garantem resultados futuros. Não constitui recomendação de compra ou venda de ativos.</footer>
   </main>
-  <script src="/static/company-screening.js?v=2" defer></script>
+  <script src="/static/company-screening.js?v=3" defer></script>
 </body>
 </html>

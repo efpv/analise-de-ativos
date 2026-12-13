@@ -400,6 +400,27 @@ body[data-theme="dark"] .score-regular { color: var(--yellow); }
   color: var(--navy);
   font-weight: 800;
 }
+.company-filters label.checkbox-label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.company-filters label.checkbox-label input {
+  accent-color: var(--blue);
+}
+.valuation-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.valuation-barata { color: var(--green); }
+.valuation-justa { color: var(--orange); }
+.valuation-cara { color: var(--red); }
+.tools-panel { margin-top: 16px; }
+.tools-panel .section-actions { flex-wrap: wrap; margin-top: 10px; }
 .company-filter-actions {
   grid-column: 1 / -1;
   display: flex;

@@ -16,6 +16,15 @@ const pvpMaxInput = document.getElementById("company-pvp-max");
 const marginMinInput = document.getElementById("company-margin-min");
 const debtMaxInput = document.getElementById("company-debt-max");
 const dyMinInput = document.getElementById("company-dy-min");
+const cagrMinInput = document.getElementById("company-cagr-min");
+const cashYieldMinInput = document.getElementById("company-cash-yield-min");
+const onlyApprovedInput = document.getElementById("company-only-approved");
+const showBazinInput = document.getElementById("company-show-bazin");
+const valuationHeaders = [
+  "company-col-preco-teto",
+  "company-col-cash-yield",
+  "company-col-margem",
+].map((id) => document.getElementById(id)).filter(Boolean);
 
 const summaryTotalCard = document.getElementById("company-summary-total");
 const summaryApprovedCard = document.getElementById("company-summary-approved");
@@ -50,6 +59,13 @@ const SCORE_LABELS = {
   indisponivel: "Indisponível",
 };
 
+const VALUATION_STATUS_LABELS = {
+  barata: "✅ Barata",
+  justa: "⚠️ Justa",
+  cara: "🔴 Cara",
+  indisponivel: "Indisponível",
+};
+
 const ROE_ORIGIN_LABELS = {
   ttm_pl_recente: "TTM / PL consolidado recente",
   anual_pl_recente: "último exercício / PL",
@@ -74,6 +90,9 @@ const FILTER_INPUTS = [
   { name: "margem_liquida_min", element: marginMinInput, kind: "min", defaultValue: "0", min: -100, max: 100, label: "Margem líquida mínima" },
   { name: "divida_liquida_ebitda_max", element: debtMaxInput, kind: "max", defaultValue: "10", min: -100, max: 100, label: "Dívida/EBITDA máxima" },
   { name: "dy_min", element: dyMinInput, kind: "min", defaultValue: "0", min: 0, max: 100, label: "Dividend Yield mínimo" },
+  { name: "cagr_min", element: cagrMinInput, kind: "min", defaultValue: "0", min: -100, max: 100, label: "CAGR mínimo" },
+  { name: "cash_yield_min", element: cashYieldMinInput, kind: "min", defaultValue: "0", min: 0, max: 100, label: "Cash Yield mínimo" },
+  { name: "somente_aprovadas", element: onlyApprovedInput, kind: "checkbox", defaultValue: false, label: "Somente aprovadas" },
 ];
 
 let pollTimer = null;
@@ -116,10 +135,23 @@ function syncRangeOutput(input) {
   if (output) output.textContent = String(input.value || "");
 }
 
+function valuationColumnsVisible() {
+  return !!(showBazinInput && showBazinInput.checked);
+}
+
+function applyValuationColumnVisibility() {
+  const visible = valuationColumnsVisible();
+  for (const header of valuationHeaders) header.hidden = !visible;
+}
+
 function buildFilterQuery() {
   const params = [];
   for (const cfg of FILTER_INPUTS) {
     if (!cfg.element) continue;
+    if (cfg.kind === "checkbox") {
+      if (cfg.element.checked) params.push(`${encodeURIComponent(cfg.name)}=true`);
+      continue;
+    }
     const raw = String(cfg.element.value || "").trim();
     if (!raw || raw === cfg.defaultValue) continue;
     if (cfg.kind === "select") {
@@ -140,7 +172,9 @@ function updateBrowserUrl(query) {
   if (typeof window === "undefined" || !window.history || typeof window.history.replaceState !== "function") {
     return;
   }
-  const basePath = window.location ? window.location.pathname : "/empresas";
+  const basePath = window.location
+    ? window.location.pathname === "/" ? "/empresas" : window.location.pathname
+    : "/empresas";
   const nextUrl = query ? `${basePath}?${query}` : basePath;
   window.history.replaceState(null, "", nextUrl);
 }
@@ -423,8 +457,12 @@ function openDetailModal(item) {
   ]);
 
   addModalSection(panel, "Valuation", [
-    ["Valor de Mercado", `${formatCompactMarketCap(item.valor_mercado)} (${item.valor_mercado_origem})`],
     ["Preço Atual", formatCurrency(item.preco_atual)],
+    ["Preço Teto Bazin", formatCurrency(item.preco_teto_bazin)],
+    ["Margem de Segurança", formatPercent(item.margem_seguranca)],
+    ["Cash Yield", formatPercent(item.cash_yield)],
+    ["Status", VALUATION_STATUS_LABELS[item.status_valuation] || "Indisponível"],
+    ["Valor de Mercado", `${formatCompactMarketCap(item.valor_mercado)} (${item.valor_mercado_origem})`],
   ]);
 
   addModalListSection(panel, "Critérios e motivos", item.motivos);
@@ -455,10 +493,11 @@ function drawRows() {
   });
 
   body.replaceChildren();
+  const showValuation = valuationColumnsVisible();
   if (!items.length) {
     const row = document.createElement("tr");
     const empty = cell(emptyText, "empty-state");
-    empty.colSpan = 13;
+    empty.colSpan = showValuation ? 16 : 13;
     row.appendChild(empty);
     body.appendChild(row);
     return;
@@ -472,7 +511,7 @@ function drawRows() {
     }
     row.addEventListener("click", () => openDetailModal(item));
 
-    row.append(
+    const cells = [
       cell(String(item.posicao)),
       cell(item.ticker, "ticker-cell"),
       companyCell(item),
@@ -490,7 +529,15 @@ function drawRows() {
         item.status_dy,
         `${STATUS_LABELS[item.status_dy]}${item.dy_origem ? ` · ${item.dy_origem}` : ""}`,
       ),
-    );
+    ];
+    if (showValuation) {
+      cells.push(
+        cell(formatCurrency(item.preco_teto_bazin), "valuation-cell"),
+        cell(formatPercent(item.cash_yield), "valuation-cell"),
+        cell(formatPercent(item.margem_seguranca), `valuation-cell valuation-${item.status_valuation || "indisponivel"}`),
+      );
+    }
+    row.append(...cells);
     body.appendChild(row);
   });
 }
@@ -609,11 +656,19 @@ async function exportFile(formato) {
 }
 
 for (const cfg of FILTER_INPUTS) {
-  if (cfg.element && cfg.kind !== "select") {
+  if (cfg.element && (cfg.kind === "min" || cfg.kind === "max")) {
     syncRangeOutput(cfg.element);
     cfg.element.addEventListener("input", () => syncRangeOutput(cfg.element));
   }
 }
+
+if (showBazinInput) {
+  showBazinInput.addEventListener("change", () => {
+    applyValuationColumnVisibility();
+    drawRows();
+  });
+}
+applyValuationColumnVisibility();
 
 document.querySelectorAll("[data-sort]").forEach((button) => {
   button.addEventListener("click", () => {
@@ -646,8 +701,12 @@ if (filterClearButton) {
   filterClearButton.addEventListener("click", () => {
     for (const cfg of FILTER_INPUTS) {
       if (!cfg.element) continue;
+      if (cfg.kind === "checkbox") {
+        cfg.element.checked = false;
+        continue;
+      }
       cfg.element.value = cfg.defaultValue;
-      if (cfg.kind !== "select") syncRangeOutput(cfg.element);
+      if (cfg.kind === "min" || cfg.kind === "max") syncRangeOutput(cfg.element);
     }
     messageText.textContent = "";
     updateBrowserUrl("");
