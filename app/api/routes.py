@@ -1,10 +1,11 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timezone
+import logging
 from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import DefaultCredentialsError
@@ -12,6 +13,7 @@ from google.auth.exceptions import DefaultCredentialsError
 from app.core.config import settings
 from app.repositories.valuation_repository import ValuationRepository
 from app.models.bank_screening import BankScreeningItem
+from app.models.company_screening import CompanyScreeningItem, CompanyScreeningSnapshot
 from app.models.valuation import DividendPeriod, Valuation
 from app.schemas.bank_screening import (
     BankFilters,
@@ -24,6 +26,18 @@ from app.schemas.bank_screening import (
 from app.schemas.cash_yield import (
     AnaliseResponse, CashYieldItem, CashYieldResponse, CriterioResponse, NoticiasResponse, PrecoTetoResponse,
     YearYieldResponse,
+)
+from app.schemas.company_screening import (
+    CompanyBestScore,
+    CompanyExportFormat,
+    CompanyFacets,
+    CompanyFilters,
+    CompanyScoreDetail,
+    CompanyScreeningItemResponse,
+    CompanyScreeningResponse,
+    CompanySortField,
+    CompanySummary,
+    SortDirection,
 )
 from app.schemas.market import MarketDataResponse
 from app.schemas.valuation import (
@@ -43,6 +57,13 @@ from app.services.bank_screening_service import (
 )
 from app.services.bazin_analysis import analyze
 from app.services.cash_yield_service import CashYieldService
+from app.services.company_screening_export import export_csv, export_pdf, export_xlsx
+from app.services.company_screening_metrics import (
+    PESOS as COMPANY_SCORE_WEIGHTS,
+    pilot_company_tickers,
+    rank_items as rank_company_items,
+)
+from app.services.company_screening_service import CompanyScreeningService
 from app.services.news_service import HOME_CATEGORIES, NewsService
 from app.services.ticker_service import TickerService
 from app.services.sector_peer_service import SectorPeerService
@@ -52,6 +73,7 @@ from src.repositories import market_repository
 from src.utils.dates import today_b3
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 templates = Jinja2Templates(directory="app/templates")
 repository = ValuationRepository()
 ticker_service = TickerService()
@@ -59,6 +81,7 @@ valuation_service = ValuationService()
 sector_peer_service = SectorPeerService()
 cash_yield_service = CashYieldService(ticker_service)
 bank_screening_service = BankScreeningService(ticker_service)
+company_screening_service = CompanyScreeningService(ticker_service)
 news_service = NewsService()
 CASH_YIELD_LIMIT = 30
 RANKING_TICKERS = ("BBAS3", "BBSE3", "ITSA4", "PETR4", "TAEE11", "CMIG4", "TRPL4", "SAPR4")
@@ -543,6 +566,7 @@ def _bank_screening_response(filtros: BankFilters | None = None) -> BankScreenin
             motivos=list(item.motivos),
             roe=round(item.indicadores.roe, 2) if item.indicadores.roe is not None else None,
             roe_origem=item.indicadores.roe_origem,
+            roe_data_base=item.indicadores.roe_data_base,
             p_vp=round(item.indicadores.p_vp, 2) if item.indicadores.p_vp is not None else None,
             p_vp_origem=item.indicadores.p_vp_origem,
             dy=round(item.indicadores.dy, 2) if item.indicadores.dy is not None else None,
@@ -641,3 +665,390 @@ def refresh_bank_screening(escopo: Literal["universo", "piloto"] = Query(default
     else:
         bank_screening_service.start(escopo="universo")
     return _bank_screening_response()
+
+
+def _company_screening_filter(
+    items: tuple[CompanyScreeningItem, ...] | list[CompanyScreeningItem],
+    filtros: CompanyFilters,
+) -> list[CompanyScreeningItem]:
+    filtered: list[CompanyScreeningItem] = []
+    setor_target = filtros.setor.strip().casefold() if filtros.setor else None
+    segmento_target = filtros.segmento.strip().casefold() if filtros.segmento else None
+    for item in items:
+        if not filtros.incluir_reprovadas and not item.elegivel:
+            continue
+        if filtros.somente_aprovadas and not item.aprovado:
+            continue
+        if setor_target and item.setor.strip().casefold() != setor_target:
+            continue
+        if segmento_target and item.segmento.strip().casefold() != segmento_target:
+            continue
+        ind = item.indicadores
+        if filtros.score_min is not None and (item.score is None or item.score < filtros.score_min):
+            continue
+        if filtros.roe_min is not None and (ind.roe is None or ind.roe < filtros.roe_min):
+            continue
+        if filtros.roic_min is not None and (ind.roic is None or ind.roic < filtros.roic_min):
+            continue
+        if filtros.pl_max is not None and (ind.p_l is None or ind.p_l > filtros.pl_max):
+            continue
+        if filtros.p_vp_max is not None and (ind.p_vp is None or ind.p_vp > filtros.p_vp_max):
+            continue
+        if filtros.margem_liquida_min is not None and (
+            ind.margem_liquida is None or ind.margem_liquida < filtros.margem_liquida_min
+        ):
+            continue
+        if filtros.divida_liquida_ebitda_max is not None and (
+            ind.divida_liquida_ebitda is None or ind.divida_liquida_ebitda > filtros.divida_liquida_ebitda_max
+        ):
+            continue
+        if filtros.dy_min is not None and (ind.dy is None or ind.dy < filtros.dy_min):
+            continue
+        filtered.append(item)
+    return filtered
+
+
+def _company_screening_sort(
+    items: list[CompanyScreeningItem],
+    ordenar_por: CompanySortField,
+    direcao: SortDirection,
+) -> list[tuple[int, CompanyScreeningItem]]:
+    ranked = list(enumerate(rank_company_items(items), start=1))
+    if ordenar_por == "score" and direcao == "desc":
+        return ranked
+
+    def sort_key(entry: tuple[int, CompanyScreeningItem]) -> tuple[int, float, int]:
+        position, item = entry
+        value = item.score if ordenar_por == "score" else getattr(item.indicadores, ordenar_por)
+        if value is None:
+            return (1, 0.0, position)
+        return (0, value if direcao == "asc" else -value, position)
+
+    return sorted(ranked, key=sort_key)
+
+
+def _company_screening_summary(
+    snapshot: CompanyScreeningSnapshot | None,
+    filtered: list[CompanyScreeningItem],
+) -> CompanySummary:
+    if snapshot is None:
+        return CompanySummary(total_analisados=0, total_aprovados=0, melhor_score=None, media_score=None)
+    scored_filtered = [item for item in filtered if item.score is not None]
+    melhor: CompanyBestScore | None = None
+    if scored_filtered:
+        best_item = rank_company_items(scored_filtered)[0]
+        if best_item.score is not None:
+            melhor = CompanyBestScore(
+                ticker=best_item.ticker,
+                empresa=best_item.empresa,
+                score=round(best_item.score, 1),
+            )
+    return CompanySummary(
+        total_analisados=snapshot.total_analisados,
+        total_aprovados=snapshot.total_aprovados,
+        melhor_score=melhor,
+        media_score=round(snapshot.media_score, 1) if snapshot.media_score is not None else None,
+    )
+
+
+def _company_screening_facets(snapshot: CompanyScreeningSnapshot | None) -> CompanyFacets:
+    if snapshot is None:
+        return CompanyFacets(setores=[], segmentos=[])
+    setores = sorted({item.setor for item in snapshot.itens if item.setor})
+    segmentos = sorted({item.segmento for item in snapshot.itens if item.segmento})
+    return CompanyFacets(setores=setores, segmentos=segmentos)
+
+
+def _company_screening_response(filtros: CompanyFilters | None = None) -> CompanyScreeningResponse:
+    active_filters = filtros or CompanyFilters()
+    running, processed, total, snapshot = company_screening_service.status()
+    filtered = _company_screening_filter(snapshot.itens, active_filters) if snapshot else []
+    ordered_rows = _company_screening_sort(filtered, active_filters.ordenar_por, active_filters.direcao)
+    summary = _company_screening_summary(snapshot, filtered)
+    facets = _company_screening_facets(snapshot)
+
+    response_items = [
+        CompanyScreeningItemResponse(
+            posicao=position,
+            ticker=item.ticker,
+            empresa=item.empresa,
+            setor=item.setor,
+            segmento=item.segmento,
+            preco_atual=round(item.preco_atual, 2),
+            score=round(item.score, 1) if item.score is not None else None,
+            classificacao=item.classificacao,
+            elegivel=item.elegivel,
+            aprovado=item.aprovado,
+            excluida=item.excluida,
+            motivos=list(item.motivos),
+            motivos_exclusao=list(item.motivos_exclusao),
+            roe=round(item.indicadores.roe, 2) if item.indicadores.roe is not None else None,
+            roe_origem=item.indicadores.roe_origem,
+            roe_data_base=item.indicadores.roe_data_base,
+            roic=round(item.indicadores.roic, 2) if item.indicadores.roic is not None else None,
+            roic_origem=item.indicadores.roic_origem,
+            cagr_lucros=(
+                round(item.indicadores.cagr_lucros, 2)
+                if item.indicadores.cagr_lucros is not None
+                else None
+            ),
+            cagr_ano_inicial=item.indicadores.cagr_lucros_ano_inicial,
+            cagr_ano_final=item.indicadores.cagr_lucros_ano_final,
+            cagr_janela_anos=item.indicadores.cagr_lucros_janela_anos,
+            cagr_receita=(
+                round(item.indicadores.cagr_receita, 2)
+                if item.indicadores.cagr_receita is not None
+                else None
+            ),
+            cagr_receita_ano_inicial=item.indicadores.cagr_receita_ano_inicial,
+            cagr_receita_ano_final=item.indicadores.cagr_receita_ano_final,
+            cagr_receita_janela_anos=item.indicadores.cagr_receita_janela_anos,
+            margem_liquida=(
+                round(item.indicadores.margem_liquida, 2)
+                if item.indicadores.margem_liquida is not None
+                else None
+            ),
+            margem_liquida_origem=item.indicadores.margem_liquida_origem,
+            divida_liquida_ebitda=(
+                round(item.indicadores.divida_liquida_ebitda, 2)
+                if item.indicadores.divida_liquida_ebitda is not None
+                else None
+            ),
+            divida_liquida_ebitda_origem=item.indicadores.divida_liquida_ebitda_origem,
+            p_l=round(item.indicadores.p_l, 2) if item.indicadores.p_l is not None else None,
+            p_l_origem=item.indicadores.p_l_origem,
+            p_vp=round(item.indicadores.p_vp, 2) if item.indicadores.p_vp is not None else None,
+            p_vp_origem=item.indicadores.p_vp_origem,
+            dy=round(item.indicadores.dy, 2) if item.indicadores.dy is not None else None,
+            dy_origem=item.indicadores.dy_origem,
+            valor_mercado=(
+                round(item.indicadores.valor_mercado, 2)
+                if item.indicadores.valor_mercado is not None
+                else None
+            ),
+            valor_mercado_origem=item.indicadores.valor_mercado_origem,
+            margem_ebitda=(
+                round(item.indicadores.margem_ebitda, 2)
+                if item.indicadores.margem_ebitda is not None
+                else None
+            ),
+            ev_ebitda=(
+                round(item.indicadores.ev_ebitda, 2)
+                if item.indicadores.ev_ebitda is not None
+                else None
+            ),
+            divida_liquida=(
+                round(item.indicadores.divida_liquida, 2)
+                if item.indicadores.divida_liquida is not None
+                else None
+            ),
+            ebitda=round(item.indicadores.ebitda, 2) if item.indicadores.ebitda is not None else None,
+            status_roe=item.status_roe,
+            status_roic=item.status_roic,
+            status_cagr=item.status_cagr,
+            status_margem=item.status_margem,
+            status_divida=item.status_divida,
+            status_p_l=item.status_p_l,
+            status_p_vp=item.status_p_vp,
+            status_dy=item.status_dy,
+            score_detalhe=CompanyScoreDetail(
+                normalizados=dict(item.normalizados),
+                pesos=dict(COMPANY_SCORE_WEIGHTS),
+                contribuicoes=dict(item.contribuicoes),
+            ),
+            fonte=item.fonte,
+            avisos=list(item.avisos),
+            classes_ignoradas=list(item.classes_ignoradas),
+            volume_financeiro=item.volume_financeiro,
+        )
+        for position, item in ordered_rows
+    ]
+
+    if snapshot:
+        warnings = list(snapshot.avisos)
+    else:
+        cache_warnings = list(getattr(company_screening_service, "cache_warnings", ()))
+        if cache_warnings:
+            warnings = cache_warnings
+        elif not running:
+            warnings = ['O ranking de empresas ainda não foi gerado. Clique em "Gerar ranking" para iniciar a análise.']
+        else:
+            warnings = []
+
+    return CompanyScreeningResponse(
+        status="calculando" if running else "pronto" if snapshot else "vazio",
+        processados=processed,
+        total=total,
+        atualizado_em=snapshot.atualizado_em if snapshot else None,
+        total_candidatos=snapshot.total_candidatos if snapshot else None,
+        total_empresas=snapshot.total_empresas if snapshot else None,
+        total_analisados=snapshot.total_analisados if snapshot else None,
+        total_elegiveis=snapshot.total_elegiveis if snapshot else None,
+        total_aprovados=snapshot.total_aprovados if snapshot else None,
+        total_falhas=snapshot.total_falhas if snapshot else None,
+        total_filtrados=len(response_items),
+        resumo=summary,
+        facetas=facets,
+        filtros=active_filters,
+        itens=response_items,
+        avisos=warnings,
+    )
+
+
+def _build_company_filters(
+    setor: str | None,
+    segmento: str | None,
+    score_min: float | None,
+    roe_min: float | None,
+    roic_min: float | None,
+    pl_max: float | None,
+    p_vp_max: float | None,
+    margem_liquida_min: float | None,
+    divida_liquida_ebitda_max: float | None,
+    dy_min: float | None,
+    somente_aprovadas: bool,
+    incluir_reprovadas: bool,
+    ordenar_por: CompanySortField,
+    direcao: SortDirection,
+) -> CompanyFilters:
+    return CompanyFilters(
+        setor=setor,
+        segmento=segmento,
+        score_min=score_min,
+        roe_min=roe_min,
+        roic_min=roic_min,
+        pl_max=pl_max,
+        p_vp_max=p_vp_max,
+        margem_liquida_min=margem_liquida_min,
+        divida_liquida_ebitda_max=divida_liquida_ebitda_max,
+        dy_min=dy_min,
+        somente_aprovadas=somente_aprovadas,
+        incluir_reprovadas=incluir_reprovadas,
+        ordenar_por=ordenar_por,
+        direcao=direcao,
+    )
+
+
+@router.get("/empresas", response_class=HTMLResponse)
+def company_screening_page(request: Request):
+    return templates.TemplateResponse(
+        request, "company_screening.html", {"ranking_enabled": settings.ranking_enabled}
+    )
+
+
+@router.get("/api/v1/empresas/screening", response_model=CompanyScreeningResponse)
+def get_company_screening(
+    setor: str | None = Query(default=None),
+    segmento: str | None = Query(default=None),
+    score_min: float | None = Query(default=None, ge=0, le=100),
+    roe_min: float | None = Query(default=None, ge=-100, le=100),
+    roic_min: float | None = Query(default=None, ge=-100, le=100),
+    pl_max: float | None = Query(default=None, gt=0, le=100),
+    p_vp_max: float | None = Query(default=None, gt=0, le=50),
+    margem_liquida_min: float | None = Query(default=None, ge=-100, le=100),
+    divida_liquida_ebitda_max: float | None = Query(default=None, ge=-100, le=100),
+    dy_min: float | None = Query(default=None, ge=0, le=100),
+    somente_aprovadas: bool = Query(default=False),
+    incluir_reprovadas: bool = Query(default=False),
+    ordenar_por: CompanySortField = Query(default="score"),
+    direcao: SortDirection = Query(default="desc"),
+):
+    filtros = _build_company_filters(
+        setor=setor,
+        segmento=segmento,
+        score_min=score_min,
+        roe_min=roe_min,
+        roic_min=roic_min,
+        pl_max=pl_max,
+        p_vp_max=p_vp_max,
+        margem_liquida_min=margem_liquida_min,
+        divida_liquida_ebitda_max=divida_liquida_ebitda_max,
+        dy_min=dy_min,
+        somente_aprovadas=somente_aprovadas,
+        incluir_reprovadas=incluir_reprovadas,
+        ordenar_por=ordenar_por,
+        direcao=direcao,
+    )
+    return _company_screening_response(filtros)
+
+
+@router.post("/api/v1/empresas/screening/refresh", response_model=CompanyScreeningResponse, status_code=202)
+def refresh_company_screening(
+    escopo: Literal["universo", "piloto"] = Query(default="universo"),
+    forcar: bool = Query(default=True),
+):
+    if escopo == "piloto":
+        company_screening_service.start(
+            tickers=pilot_company_tickers(),
+            escopo="piloto",
+            forcar=forcar,
+        )
+    else:
+        company_screening_service.start(escopo="universo", forcar=forcar)
+    return _company_screening_response()
+
+
+@router.get("/api/v1/empresas/screening/export")
+def export_company_screening(
+    formato: CompanyExportFormat = Query(...),
+    setor: str | None = Query(default=None),
+    segmento: str | None = Query(default=None),
+    score_min: float | None = Query(default=None, ge=0, le=100),
+    roe_min: float | None = Query(default=None, ge=-100, le=100),
+    roic_min: float | None = Query(default=None, ge=-100, le=100),
+    pl_max: float | None = Query(default=None, gt=0, le=100),
+    p_vp_max: float | None = Query(default=None, gt=0, le=50),
+    margem_liquida_min: float | None = Query(default=None, ge=-100, le=100),
+    divida_liquida_ebitda_max: float | None = Query(default=None, ge=-100, le=100),
+    dy_min: float | None = Query(default=None, ge=0, le=100),
+    somente_aprovadas: bool = Query(default=False),
+    incluir_reprovadas: bool = Query(default=False),
+    ordenar_por: CompanySortField = Query(default="score"),
+    direcao: SortDirection = Query(default="desc"),
+):
+    _, _, _, snapshot = company_screening_service.status()
+    if snapshot is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Nenhum ranking gerado. Atualize o ranking antes de exportar.",
+        )
+
+    filtros = _build_company_filters(
+        setor=setor,
+        segmento=segmento,
+        score_min=score_min,
+        roe_min=roe_min,
+        roic_min=roic_min,
+        pl_max=pl_max,
+        p_vp_max=p_vp_max,
+        margem_liquida_min=margem_liquida_min,
+        divida_liquida_ebitda_max=divida_liquida_ebitda_max,
+        dy_min=dy_min,
+        somente_aprovadas=somente_aprovadas,
+        incluir_reprovadas=incluir_reprovadas,
+        ordenar_por=ordenar_por,
+        direcao=direcao,
+    )
+    filtered = _company_screening_filter(snapshot.itens, filtros)
+    ordered_rows = _company_screening_sort(filtered, filtros.ordenar_por, filtros.direcao)
+
+    date_str = datetime.now(timezone.utc).strftime("%Y%m%d")
+    exporters = {
+        "csv": (export_csv, "text/csv; charset=utf-8"),
+        "xlsx": (export_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        "pdf": (export_pdf, "application/pdf"),
+    }
+    exporter, media_type = exporters[formato]
+    try:
+        content = exporter(ordered_rows, filtros)
+    except Exception as exc:
+        logger.warning("Falha na exportação de empresas: formato=%s tipo=%s", formato, type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Não foi possível gerar o arquivo.") from exc
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="empresas-qualidade-{date_str}.{formato}"'
+        },
+    )

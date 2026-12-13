@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f7fb">
   <title>Screening Bancário | Preço Justo Bazin</title>
-  <link rel="stylesheet" href="/static/styles.css?v=16">
+  <link rel="stylesheet" href="/static/styles.css?v=17">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -22,6 +22,7 @@
         <a href="/calculadora">Calculadora</a>
         <a href="/cash-yield">Cash-yield</a>
         <a href="/bancos" aria-current="page">Bancos</a>
+        <a href="/empresas">Empresas</a>
         <a href="/como-funciona">Como funciona</a>
         <a href="/ranking"{% if not ranking_enabled %} hidden{% endif %}>Ranking Bazin</a>
       </nav>
@@ -119,7 +120,8 @@
         <dl class="interpretation-list">
           <div><dt>Score (0–100)</dt><dd>Composto por ROE (30%), P/VP (30%), CAGR de lucros (20%), Dividend Yield (10%) e LPA yield (10%). O LPA absoluto também atua como primeiro desempate.</dd></div>
           <div><dt>Aprovação</dt><dd>Banco aprovado exige ROE ≥ 15%, P/VP ≤ 1,5, CAGR de lucros ≥ 5%, Dividend Yield ≥ 3% e Score ≥ 70,0.</dd></div>
-          <div><dt>CAGR e DY</dt><dd>O CAGR usa até 5 anos fiscais consecutivos do Yahoo Finance (mínimo de 4 observações anuais) e informa a janela real calculada. O DY prioriza pagamentos LTM quando datados na fonte e recorre ao último ano civil encerrado quando indisponível.</dd></div>
+          <div><dt>CAGR e DY</dt><dd>O CAGR usa até 5 anos fiscais consecutivos do Yahoo Finance (mínimo de 4 observações anuais) e informa a janela real calculada. O DY usa os proventos dos últimos 12 meses por data ex (ou data de pagamento quando a ex não existe), a mesma base de Status Invest e Investidor10; quando a série datada não está disponível, recorre ao último ano civil encerrado.</dd></div>
+          <div><dt>ROE</dt><dd>Lucro líquido dos últimos 12 meses atribuível aos acionistas dividido pelo patrimônio líquido total consolidado do balanço mais recente, com a data-base exibida no detalhe. A aplicação calcula o indicador a partir dos dados brutos; se a base TTM não estiver disponível, usa o último exercício anual sobre o patrimônio do mesmo balanço. O ROE pronto do provedor só aparece como último recurso.</dd></div>
           <div><dt>Dados ausentes</dt><dd>Indicadores não encontrados nunca são estimados: aparecem como indisponíveis (—) e impedem o cálculo do score.</dd></div>
         </dl>
       </article>
@@ -127,6 +129,6 @@
 
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Indicadores fundamentalistas e dividendos históricos não garantem resultados futuros. Não constitui recomendação de compra ou venda de ativos.</footer>
   </main>
-  <script src="/static/bank-screening.js?v=1" defer></script>
+  <script src="/static/bank-screening.js?v=2" defer></script>
 </body>
 </html>

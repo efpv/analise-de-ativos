@@ -41,6 +41,7 @@ class BankScreeningItemResponse(BaseModel):
     motivos: list[str]
     roe: float | None
     roe_origem: Origin
+    roe_data_base: str | None = None
     p_vp: float | None
     p_vp_origem: Origin
     dy: float | None

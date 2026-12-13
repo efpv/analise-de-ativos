@@ -126,16 +126,59 @@ def test_exemplo_calculo_especificacao():
     assert item.motivos == ()
 
 
-def test_roe_prioridade_e_fallback_contabil():
+def test_roe_ttm_pl_recente_anual_yahoo_e_base_negativa():
     stmts = BankStatements(
         lucros=(AnnualProfit(2025, 200.0),),
         patrimonio_liquido=1000.0,
         acoes_emitidas=100.0,
+        lucro_ttm=300.0,
+        patrimonio_recente=1200.0,
+        data_base="2026-09-30",
     )
-    assert calculate_roe(Fundamentals(roe=18.0), stmts) == (18.0, "yahoo")
-    assert calculate_roe(Fundamentals(roe=None), stmts) == (pytest.approx(20.0), "demonstrativo")
-    assert calculate_roe(Fundamentals(roe=None), BankStatements(lucros=(AnnualProfit(2025, 200.0),), patrimonio_liquido=0.0)) == (None, "indisponivel")
-    assert calculate_roe(Fundamentals(roe=None), BankStatements(lucros=(AnnualProfit(2025, 200.0),), patrimonio_liquido=-50.0)) == (None, "indisponivel")
+    # TTM / PL recente tem prioridade sobre o ROE pronto do provedor.
+    assert calculate_roe(Fundamentals(roe=18.0, lucro_liquido=300.0), stmts) == (
+        pytest.approx(25.0), "ttm_pl_recente"
+    )
+
+    annual_only = BankStatements(
+        lucros=(AnnualProfit(2025, 200.0),),
+        patrimonio_liquido=1000.0,
+        acoes_emitidas=100.0,
+    )
+    assert calculate_roe(Fundamentals(roe=18.0), annual_only) == (
+        pytest.approx(20.0), "anual_pl_recente"
+    )
+
+    # Sem demonstrativos, usa o ROE pronto do provedor como último recurso.
+    assert calculate_roe(Fundamentals(roe=18.0), None) == (18.0, "yahoo")
+    assert calculate_roe(
+        Fundamentals(lucro_liquido=300.0),
+        BankStatements(lucros=(), patrimonio_recente=0.0),
+    ) == (None, "indisponivel")
+    assert calculate_roe(
+        Fundamentals(lucro_liquido=300.0),
+        BankStatements(lucros=(), patrimonio_recente=-50.0),
+    ) == (None, "indisponivel")
+
+
+def test_indicadores_expoem_base_e_data_do_roe():
+    asset = AssetData(
+        ticker="TEST4", empresa="Banco Teste", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={}, fonte="Yahoo Finance", pagamentos=None,
+    )
+    stmts = BankStatements(
+        lucros=(AnnualProfit(2025, 100.0),),
+        patrimonio_liquido=1000.0,
+        lucro_ttm=120.0,
+        patrimonio_recente=1000.0,
+        data_base="2026-09-30",
+    )
+    indicadores, _ = calculate_indicators(
+        asset, "STOCK", Fundamentals(lucro_liquido=120.0), stmts
+    )
+    assert indicadores.roe == pytest.approx(12.0)
+    assert indicadores.roe_origem == "ttm_pl_recente"
+    assert indicadores.roe_data_base == "2026-09-30"
 
 
 def test_pvp_usa_yahoo_e_fallback_apenas_para_stock():
@@ -180,6 +223,51 @@ def test_dy_prefere_ltm_e_respeita_fallbacks():
     assert calculate_dy(empty_asset, TODAY) == (None, "indisponivel", ())
 
 
+def test_dy_prioriza_eventos_datados_por_data_ex():
+    # Mesmo com histórico anual do último ano civil, a série datada (data ex)
+    # deve prevalecer para reproduzir o LTM usado pelos provedores de mercado.
+    dated = AssetData(
+        ticker="PINE4", empresa="Banco Pine", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={2025: 0.4}, fonte="Yahoo Finance", pagamentos=None,
+        eventos_dividendos=(
+            DividendPayment(date(2026, 3, 1), 0.5),
+            DividendPayment(date(2026, 5, 1), 0.3),
+            DividendPayment(date(2025, 3, 1), 9.0),
+        ),
+        avisos=("O Yahoo Finance fornece datas ex-dividendo; LTM aproximado.",),
+    )
+    dy, origem, avisos = calculate_dy(dated, TODAY)
+    assert dy == pytest.approx(8.0)
+    assert origem == "ltm"
+    assert any("ex-dividendo" in aviso for aviso in avisos)
+
+
+def test_dy_eventos_datados_tem_prioridade_sobre_pagamentos():
+    asset = AssetData(
+        ticker="ITUB4", empresa="Itaú", preco_atual=20.0, dividend_yield=None,
+        dividendos_historicos={2025: 1.0}, fonte="BRAPI",
+        pagamentos=(DividendPayment(date(2026, 3, 1), 2.0),),
+        eventos_dividendos=(DividendPayment(date(2026, 1, 5), 1.0),),
+    )
+    assert calculate_dy(asset, TODAY) == (pytest.approx(5.0), "ltm", ())
+
+
+def test_cache_sqlite_preserva_eventos_datados_e_dy_ltm(tmp_path):
+    asset = AssetData(
+        ticker="TEST4", empresa="Banco Teste", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={2025: 1.0}, fonte="Yahoo Finance",
+        eventos_dividendos=(DividendPayment(date(2026, 3, 1), 0.7),),
+        avisos=("O Yahoo Finance fornece datas ex-dividendo.",),
+    )
+    cache = AssetCacheRepository(str(tmp_path / "assets.sqlite"))
+    cache.save_asset(asset, datetime(2026, 6, 1, tzinfo=timezone.utc))
+    loaded = cache.get("TEST4")
+    assert loaded is not None and loaded.asset is not None
+    assert loaded.asset.eventos_dividendos == asset.eventos_dividendos
+    assert loaded.asset.avisos == asset.avisos
+    assert calculate_dy(loaded.asset, TODAY) == (pytest.approx(7.0), "ltm", ("O Yahoo Finance fornece datas ex-dividendo.",))
+
+
 def test_cagr_janelas_lacunas_e_prejuizos():
     five = tuple(AnnualProfit(2021 + i, 100.0 * (1.1 ** i)) for i in range(5))
     cagr5, ini5, fim5, jan5 = calculate_cagr(five)
@@ -213,6 +301,31 @@ def test_cagr_janelas_lacunas_e_prejuizos():
 
     loss_end = (AnnualProfit(2022, 100.0), AnnualProfit(2023, 110.0), AnnualProfit(2024, 121.0), AnnualProfit(2025, -5.0))
     assert calculate_cagr(loss_end) == (None, None, None, None)
+
+
+def test_indicadores_avisam_cagr_curto_e_base_baixa():
+    asset = AssetData(
+        ticker="PINE4", empresa="Banco Pine", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={2025: 0.4}, fonte="Yahoo Finance",
+        pagamentos=None,
+        eventos_dividendos=(DividendPayment(date(2026, 3, 1), 0.4),),
+    )
+    statements = BankStatements(
+        lucros=(
+            AnnualProfit(2022, 40.0),
+            AnnualProfit(2023, 180.0),
+            AnnualProfit(2024, 258.0),
+            AnnualProfit(2025, 443.0),
+        ),
+        patrimonio_liquido=1405.0,
+        acoes_emitidas=232.0,
+    )
+    indicadores, avisos = calculate_indicators(
+        asset, "STOCK", Fundamentals(roe=41.0, p_vp=1.47, lpa=2.73), statements
+    )
+    assert indicadores.cagr_janela_anos == 3
+    assert any("janela de 3 anos" in aviso for aviso in avisos)
+    assert any("pode estar inflado" in aviso for aviso in avisos)
 
 
 def test_lpa_fallback_lpa_yield_e_lpa_negativo():
@@ -365,6 +478,24 @@ def test_api_client_lpa_e_bank_statements(monkeypatch):
             "Stockholders Equity": {"2025-12-31": 180_000_000_000.0, "2024-12-31": 160_000_000_000.0},
             "Ordinary Shares Number": {"2025-12-31": 5_700_000_000.0},
         })
+        quarterly_balance_sheet = FakeFrame({
+            "Total Equity Gross Minority Interest": {
+                "2026-06-30": 190_000_000_000.0,
+                "2026-03-31": 185_000_000_000.0,
+            },
+            "Stockholders Equity": {"2026-06-30": 189_000_000_000.0},
+        })
+        ttm_income_stmt = FakeFrame({
+            "Net Income Common Stockholders": {"2026-06-30": 36_000_000_000.0},
+        })
+        quarterly_income_stmt = FakeFrame({
+            "Net Income Common Stockholders": {
+                "2026-06-30": 9_000_000_000.0,
+                "2026-03-31": 9_000_000_000.0,
+                "2025-12-31": 9_000_000_000.0,
+                "2025-09-30": 9_000_000_000.0,
+            },
+        })
 
     import sys
     monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=lambda symbol: FakeTicker()))
@@ -380,12 +511,47 @@ def test_api_client_lpa_e_bank_statements(monkeypatch):
     assert stmts.lucros[-1] == AnnualProfit(2025, 35_000_000_000.0)
     assert stmts.patrimonio_liquido == pytest.approx(180_000_000_000.0)
     assert stmts.acoes_emitidas == pytest.approx(5_700_000_000.0)
+    assert stmts.lucro_ttm == pytest.approx(36_000_000_000.0)
+    assert stmts.patrimonio_recente == pytest.approx(190_000_000_000.0)
+    assert stmts.data_base == "2026-06-30"
+    roe, origem = calculate_roe(fundamentals, stmts)
+    assert origem == "ttm_pl_recente"
+    assert roe == pytest.approx((36_000_000_000.0 / 190_000_000_000.0) * 100.0)
 
     def broken_ticker(symbol):
         raise RuntimeError("boom")
 
     monkeypatch.setitem(sys.modules, "yfinance", SimpleNamespace(Ticker=broken_ticker))
     assert client.get_bank_statements("BBAS3") is None
+
+
+def test_api_client_ttm_trimestral_e_data_do_balanco():
+    quarterly = {
+        "Net Income": {
+            "2026-06-30": 10.0,
+            "2026-03-31": 20.0,
+            "2025-12-31": 30.0,
+            "2025-09-30": 40.0,
+            "2025-06-30": 50.0,
+        }
+    }
+    # Soma apenas os quatro trimestres mais recentes.
+    assert ApiClient._ttm_profit(None, quarterly) == pytest.approx(100.0)
+    assert ApiClient._ttm_profit(None, {"Net Income": {"2026-06-30": 10.0}}) is None
+
+    balance = {
+        "Total Equity Gross Minority Interest": {
+            "2026-06-30": 500.0,
+            "2026-03-31": 400.0,
+        }
+    }
+    value, data_base = ApiClient._extract_latest_metric_with_date(
+        balance, ("Total Equity Gross Minority Interest",)
+    )
+    assert value == pytest.approx(500.0)
+    assert data_base == "2026-06-30"
+    assert ApiClient._column_date_iso(datetime(2026, 6, 30)) == "2026-06-30"
+    assert ApiClient._column_date_iso("2026-13-40") is None
 
 
 def test_servico_scan_cache_falha_e_firestore(tmp_path):

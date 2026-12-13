@@ -1,8 +1,8 @@
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 
 from app.core.config import settings
-from app.models.valuation import AssetData, Fundamentals
+from app.models.valuation import AssetData, DividendPayment, Fundamentals
 from app.repositories.asset_cache_repository import CachedAsset
 
 
@@ -36,6 +36,9 @@ class FirestoreAssetCache:
                 ticker=ticker, empresa=data["empresa"], preco_atual=data["preco"], dividend_yield=None,
                 dividendos_historicos={int(year): value for year, value in data["dividendos"].items()},
                 fonte=data["fonte"],
+                pagamentos=self._load_payments(data.get("pagamentos")),
+                eventos_dividendos=self._load_payments(data.get("eventos_dividendos")),
+                avisos=tuple(data.get("avisos") or ()),
                 fundamentos=Fundamentals(**data["fundamentos"]) if data.get("fundamentos") else None,
             )
         price_at = data.get("preco_em")
@@ -50,6 +53,9 @@ class FirestoreAssetCache:
             "preco": asset.preco_atual, "preco_em": now.isoformat(), "dividendos_em": now.isoformat(),
             "dividendos": {str(year): value for year, value in asset.dividendos_historicos.items()},
             "fundamentos": asdict(asset.fundamentos) if asset.fundamentos else None,
+            "pagamentos": self._dump_payments(asset.pagamentos),
+            "eventos_dividendos": self._dump_payments(asset.eventos_dividendos),
+            "avisos": list(asset.avisos),
         })
 
     def save_missing(self, ticker: str, now: datetime) -> None:
@@ -61,6 +67,24 @@ class FirestoreAssetCache:
 
     def update_fundamentals(self, ticker: str, fundamentals: Fundamentals) -> None:
         self.collection.document(ticker).update({"fundamentos": asdict(fundamentals)})
+
+    @staticmethod
+    def _load_payments(raw) -> tuple[DividendPayment, ...] | None:
+        if not raw:
+            return None
+        try:
+            return tuple(
+                DividendPayment(date.fromisoformat(item["data"]), float(item["valor"]))
+                for item in raw
+            )
+        except (ValueError, TypeError, KeyError):
+            return None
+
+    @staticmethod
+    def _dump_payments(payments: tuple[DividendPayment, ...] | None) -> list[dict] | None:
+        if not payments:
+            return None
+        return [{"data": item.data.isoformat(), "valor": item.valor} for item in payments]
 
 
 class FirestoreStateStore:

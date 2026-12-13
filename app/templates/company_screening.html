@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f7fb">
+  <title>Empresas de Qualidade | Preço Justo Bazin</title>
+  <link rel="stylesheet" href="/static/styles.css?v=17">
+</head>
+<body data-theme="dark">
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Preço Justo Bazin - início">
+        <span class="brand-mark" aria-hidden="true">B</span>
+        <span>
+          <span class="eyebrow">Análise de dividendos</span>
+          <strong class="brand-title">Preço Justo Bazin</strong>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="/">Notícias</a>
+        <a href="/calculadora">Calculadora</a>
+        <a href="/cash-yield">Cash-yield</a>
+        <a href="/bancos">Bancos</a>
+        <a href="/empresas" aria-current="page">Empresas</a>
+        <a href="/como-funciona">Como funciona</a>
+        <a href="/ranking"{% if not ranking_enabled %} hidden{% endif %}>Ranking Bazin</a>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema claro" title="Alternar tema">
+        <span aria-hidden="true">◐</span><span class="theme-label">Tema</span>
+      </button>
+    </header>
+
+    <section class="page-section">
+      <div class="section-heading section-heading-row">
+        <div>
+          <p class="eyebrow">Screening fundamentalista</p>
+          <h1>Empresas de Qualidade</h1>
+          <p class="section-subtitle">Empresas da B3 avaliadas por rentabilidade, crescimento, endividamento, margens e valuation.</p>
+        </div>
+        <button id="company-screening-refresh" class="secondary-button" type="button">Atualizar ranking</button>
+      </div>
+
+      <p id="company-screening-status" class="rate-label" role="status" aria-live="polite"></p>
+      <p id="company-screening-message" class="message" role="alert" aria-live="polite"></p>
+
+      <section class="metrics-grid company-summary" aria-label="Resumo do screening">
+        <article class="metric-card" id="company-summary-total">
+          <p>Total de Empresas Analisadas</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+        <article class="metric-card" id="company-summary-approved">
+          <p>Empresas Aprovadas</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+        <article class="metric-card highlight" id="company-summary-best">
+          <p>Melhor Score</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+        <article class="metric-card" id="company-summary-average">
+          <p>Média do Mercado</p>
+          <strong>—</strong>
+          <span class="rate-label">Sem dados no filtro atual</span>
+        </article>
+      </section>
+
+      <form id="company-filters" class="panel company-filters" novalidate>
+        <label for="company-sector">
+          Setor
+          <select id="company-sector" name="setor">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label for="company-segment">
+          Segmento
+          <select id="company-segment" name="segmento">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label for="company-score-min">
+          <span>Score mínimo: <output for="company-score-min">0</output></span>
+          <input id="company-score-min" name="score_min" type="range" min="0" max="100" step="1" value="0">
+        </label>
+        <label for="company-roe-min">
+          <span>ROE mínimo (%): <output for="company-roe-min">0</output></span>
+          <input id="company-roe-min" name="roe_min" type="range" min="0" max="50" step="1" value="0">
+        </label>
+        <label for="company-roic-min">
+          <span>ROIC mínimo (%): <output for="company-roic-min">0</output></span>
+          <input id="company-roic-min" name="roic_min" type="range" min="0" max="50" step="1" value="0">
+        </label>
+        <label for="company-pl-max">
+          <span>P/L máximo: <output for="company-pl-max">30</output></span>
+          <input id="company-pl-max" name="pl_max" type="range" min="1" max="30" step="1" value="30">
+        </label>
+        <label for="company-pvp-max">
+          <span>P/VP máximo: <output for="company-pvp-max">10</output></span>
+          <input id="company-pvp-max" name="p_vp_max" type="range" min="1" max="10" step="0.1" value="10">
+        </label>
+        <label for="company-margin-min">
+          <span>Margem líquida mínima (%): <output for="company-margin-min">0</output></span>
+          <input id="company-margin-min" name="margem_liquida_min" type="range" min="0" max="50" step="1" value="0">
+        </label>
+        <label for="company-debt-max">
+          <span>Dívida/EBITDA máxima: <output for="company-debt-max">10</output></span>
+          <input id="company-debt-max" name="divida_liquida_ebitda_max" type="range" min="0" max="10" step="0.5" value="10">
+        </label>
+        <label for="company-dy-min">
+          <span>Dividend Yield mínimo (%): <output for="company-dy-min">0</output></span>
+          <input id="company-dy-min" name="dy_min" type="range" min="0" max="20" step="0.5" value="0">
+        </label>
+        <div class="company-filter-actions">
+          <button id="company-filter-apply" class="secondary-button" type="submit">Aplicar</button>
+          <button id="company-filter-clear" class="secondary-button" type="button">Limpar</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Ranking</th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="ticker">Ticker</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="empresa">Empresa</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="setor">Setor</button></th>
+              <th scope="col" aria-sort="descending"><button class="sort-button" type="button" data-sort="score">Score</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="roe">ROE</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="roic">ROIC</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="cagr_lucros">CAGR Lucros</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="margem_liquida">Margem Líquida</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="divida_liquida_ebitda">Dívida/EBITDA</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="p_l">P/L</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="p_vp">P/VP</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="dy">DY</button></th>
+            </tr>
+          </thead>
+          <tbody id="company-screening-body">
+            <tr><td colspan="13" class="empty-state">O ranking ainda não foi gerado.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="company-export-actions">
+        <button id="company-export-csv" class="secondary-button" type="button">CSV</button>
+        <button id="company-export-xlsx" class="secondary-button" type="button">Excel</button>
+        <button id="company-export-pdf" class="secondary-button" type="button">PDF</button>
+      </div>
+
+      <dialog id="company-detail-modal" class="company-modal" aria-labelledby="company-detail-title">
+      </dialog>
+
+      <article class="panel interpretation">
+        <h3>Critérios e limitações</h3>
+        <dl class="interpretation-list">
+          <div><dt>Score (0–100)</dt><dd>Composto por ROE (25%), ROIC (25%), CAGR de lucros (20%), Margem Líquida (10%), Dívida Líquida/EBITDA (10%), P/L (5%) e P/VP (5%).</dd></div>
+          <div><dt>Elegibilidade</dt><dd>Exige ROE ≥ 15%, ROIC ≥ 10%, CAGR de lucros ≥ 10%, Margem Líquida ≥ 10%, Dívida Líquida/EBITDA ≤ 3 e 0 &lt; P/L ≤ 15. Aprovação (selo Empresa de Qualidade) exige elegibilidade e Score ≥ 70,0.</dd></div>
+          <div><dt>CAGR e DY</dt><dd>O CAGR usa até 5 anos fiscais consecutivos do Yahoo Finance (mínimo de 4 observações anuais) e informa a janela real calculada. O DY prioriza pagamentos LTM quando datados na fonte e recorre ao último ano civil encerrado quando indisponível.</dd></div>
+          <div><dt>ROE</dt><dd>Lucro líquido dos últimos 12 meses atribuível aos acionistas dividido pelo patrimônio líquido total consolidado do balanço mais recente, com a data-base exibida no detalhe. A aplicação calcula o indicador a partir dos dados brutos; se a base TTM não estiver disponível, usa o último exercício anual sobre o patrimônio do mesmo balanço. O ROE pronto do provedor só aparece como último recurso.</dd></div>
+          <div><dt>Setor financeiro</dt><dd>ROIC e Dívida Líquida/EBITDA não se aplicam ao setor financeiro; bancos e holdings seguem disponíveis em /bancos.</dd></div>
+          <div><dt>Dados ausentes</dt><dd>Indicadores não encontrados nunca são estimados: aparecem como indisponíveis (—) e impedem o cálculo do score. Esta ferramenta é educacional e não constitui recomendação.</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Indicadores fundamentalistas e dividendos históricos não garantem resultados futuros. Não constitui recomendação de compra ou venda de ativos.</footer>
+  </main>
+  <script src="/static/company-screening.js?v=2" defer></script>
+</body>
+</html>

@@ -352,6 +352,22 @@ def test_brapi_preserva_historico_e_exige_data_de_pagamento_para_ltm():
     assert any("pode estar incompleto" in warning for warning in warnings)
 
 
+def test_eventos_datados_priorizam_data_ex_e_descartam_futuros():
+    client = api_client.ApiClient()
+    today = date.today()
+    events = client._dated_dividend_events({"cashDividends": [
+        {"exDate": today.isoformat(), "paymentDate": (today + timedelta(days=30)).isoformat(), "rate": 1.5},
+        {"exDate": (today + timedelta(days=1)).isoformat(), "paymentDate": (today + timedelta(days=30)).isoformat(), "rate": 2.0},
+        {"paymentDate": (today - timedelta(days=10)).isoformat(), "rate": 0.5},
+        {"exDate": today.isoformat(), "rate": "inválido"},
+    ]})
+    assert events is not None
+    assert [(item.data, item.valor) for item in events] == [
+        (today, 1.5),
+        (today - timedelta(days=10), 0.5),
+    ]
+
+
 def test_ltm_api_devolve_pagamentos_e_soma(monkeypatch):
     today = date.today()
     asset = AssetData(

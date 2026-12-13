@@ -25,11 +25,12 @@ from app.models.valuation import AssetData, Fundamentals
 from app.repositories.asset_cache_repository import AssetCacheRepository
 from app.repositories.firestore_store import FirestoreAssetCache, FirestoreStateStore
 from app.services.bank_universe_service import BankCandidate, BankUniverseService
+from app.services.company_screening_metrics import calculate_dy, normalizar
 from app.services.ticker_service import TickerService
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 2
 DIVIDENDS_TTL = timedelta(days=30)
 PRICE_TTL = timedelta(days=1)
 STALE_SCAN = timedelta(minutes=10)
@@ -91,18 +92,6 @@ def pilot_bank_tickers() -> list[str]:
         if ticker and ticker not in seen:
             seen.append(ticker)
     return seen
-
-
-def normalizar(valor: float, ancoras: tuple[tuple[float, float], ...]) -> float:
-    if valor <= ancoras[0][0]:
-        return ancoras[0][1]
-    if valor >= ancoras[-1][0]:
-        return ancoras[-1][1]
-    for (x0, y0), (x1, y1) in zip(ancoras, ancoras[1:]):
-        if x0 <= valor <= x1:
-            t = (valor - x0) / (x1 - x0)
-            return y0 + t * (y1 - y0)
-    return ancoras[-1][1]
 
 
 def classify_score(score: float | None) -> ScoreClass:
@@ -176,6 +165,13 @@ def status_lpa(value: float | None) -> LpaStatus:
 def calculate_cagr(
     lucros: tuple[AnnualProfit, ...],
 ) -> tuple[float | None, int | None, int | None, int | None]:
+    """CAGR de lucros na maior janela consecutiva disponível (até 5 exercícios).
+
+    Fórmula: ((lucro_final / lucro_inicial) ** (1 / (ano_final - ano_inicial)) - 1) * 100.
+    Exige pelo menos 4 observações anuais (3 intervalos) e lucros inicial/final positivos.
+    O retorno inclui (cagr, ano_inicial, ano_final, janela_em_anos) para que a UI
+    nunca rotule uma janela de 3 anos como se fosse de 5 anos.
+    """
     valid: dict[int, float] = {}
     for entry in lucros:
         if isfinite(entry.lucro_liquido):
@@ -213,17 +209,55 @@ def calculate_cagr(
 def calculate_roe(
     fundamentos: Fundamentals | None, statements: BankStatements | None
 ) -> tuple[float | None, Origin]:
+    """ROE = 100 × (lucro líquido dos últimos 12 meses atribuível aos acionistas)
+    ÷ (patrimônio líquido total consolidado do balanço mais recente).
+
+    A aplicação calcula o indicador a partir dos dados brutos. O lucro TTM vem
+    do provedor (``netIncomeToCommon``) e o patrimônio, do balanço trimestral
+    mais recente (incluindo participação de não controladores). Se faltar um
+    dos dois, usa o último exercício anual sobre o patrimônio do mesmo balanço.
+    O ROE pronto do Yahoo só é usado como último recurso e é sinalizado como
+    metodologia do provedor.
+    """
+    recent_equity = (
+        statements.patrimonio_recente
+        if statements and statements.patrimonio_recente is not None
+        else None
+    )
+    ttm_profit: float | None = None
+    if fundamentos and fundamentos.lucro_liquido is not None:
+        ttm_profit = fundamentos.lucro_liquido
+    elif statements is not None:
+        ttm_profit = statements.lucro_ttm
+
+    if (
+        ttm_profit is not None
+        and isfinite(ttm_profit)
+        and recent_equity is not None
+        and isfinite(recent_equity)
+        and recent_equity > 0
+    ):
+        roe = (ttm_profit / recent_equity) * 100.0
+        if isfinite(roe):
+            return roe, "ttm_pl_recente"
+
+    if statements and statements.lucros:
+        # Base anual consistente: lucro do exercício / PL do mesmo exercício.
+        equity = statements.patrimonio_liquido
+        latest = max(statements.lucros, key=lambda entry: entry.ano)
+        if (
+            equity is not None
+            and isfinite(equity)
+            and equity > 0
+            and isfinite(latest.lucro_liquido)
+            and latest.lucro_liquido > 0
+        ):
+            roe = (latest.lucro_liquido / equity) * 100.0
+            if isfinite(roe):
+                return roe, "anual_pl_recente"
+
     if fundamentos and fundamentos.roe is not None and isfinite(fundamentos.roe):
         return fundamentos.roe, "yahoo"
-    if (
-        statements
-        and statements.patrimonio_liquido is not None
-        and statements.patrimonio_liquido > 0
-        and statements.lucros
-    ):
-        latest = max(statements.lucros, key=lambda entry: entry.ano)
-        if isfinite(latest.lucro_liquido) and latest.lucro_liquido > 0:
-            return (latest.lucro_liquido / statements.patrimonio_liquido) * 100.0, "demonstrativo"
     return None, "indisponivel"
 
 
@@ -233,6 +267,11 @@ def calculate_p_vp(
     fundamentos: Fundamentals | None,
     statements: BankStatements | None,
 ) -> tuple[float | None, Origin]:
+    """P/VP = preço / valor patrimonial por ação.
+
+    Prioridade: priceToBook do Yahoo. Fallback: preço / (PL / ações emitidas),
+    apenas para STOCK; em UNIT a cotação e a quantidade de ações não têm a mesma base.
+    """
     if fundamentos and fundamentos.p_vp is not None and isfinite(fundamentos.p_vp) and fundamentos.p_vp > 0:
         return fundamentos.p_vp, "yahoo"
     if (
@@ -250,50 +289,17 @@ def calculate_p_vp(
     return None, "indisponivel"
 
 
-def calculate_dy(
-    asset: AssetData, today: date | None = None
-) -> tuple[float | None, DyOrigin, tuple[str, ...]]:
-    today = today or date.today()
-    if not isfinite(asset.preco_atual) or asset.preco_atual <= 0:
-        return None, "indisponivel", ()
-
-    try:
-        cutoff = today.replace(year=today.year - 1)
-    except ValueError:
-        cutoff = today.replace(year=today.year - 1, day=28)
-
-    ltm_warnings = tuple(
-        warning for warning in asset.avisos if "LTM" in warning or "incompleto" in warning.lower()
-    )
-
-    if asset.pagamentos is not None:
-        ltm_payments = [
-            item.valor
-            for item in asset.pagamentos
-            if cutoff < item.data <= today and isfinite(item.valor) and item.valor >= 0
-        ]
-        if ltm_payments:
-            return (sum(ltm_payments) / asset.preco_atual) * 100.0, "ltm", ltm_warnings
-
-    last_closed_year = today.year - 1
-    if asset.dividendos_historicos:
-        last_year_div = asset.dividendos_historicos.get(last_closed_year, 0.0)
-        if isfinite(last_year_div) and last_year_div > 0:
-            return (last_year_div / asset.preco_atual) * 100.0, "ultimo_ano_civil", ()
-        return 0.0, "sem_dividendos", ()
-
-    if asset.pagamentos is not None:
-        return 0.0, "sem_dividendos", ltm_warnings
-
-    return None, "indisponivel", ()
-
-
 def calculate_lpa(
     preco_atual: float,
     asset_type: str,
     fundamentos: Fundamentals | None,
     statements: BankStatements | None,
 ) -> tuple[float | None, float | None, Origin]:
+    """LPA = lucro por ação; LPA yield = LPA / preço, em %.
+
+    Prioridade: trailingEps do Yahoo. Fallback: último lucro anual / ações emitidas,
+    apenas para STOCK (em UNIT a base de ações não é comparável).
+    """
     lpa: float | None = None
     lpa_origem: Origin = "indisponivel"
     if fundamentos and fundamentos.lpa is not None and isfinite(fundamentos.lpa):
@@ -331,6 +337,30 @@ def calculate_indicators(
     dy, dy_origem, dy_warnings = calculate_dy(asset, today=today)
     cagr, ano_inicial, ano_final, janela = calculate_cagr(statements.lucros if statements else ())
     lpa, lpa_yield, lpa_origem = calculate_lpa(asset.preco_atual, asset_type, fundamentos, statements)
+
+    avisos = list(dy_warnings)
+    if cagr is not None and janela is not None and janela < 4:
+        avisos.append(
+            f"CAGR de lucros calculado em janela de {janela} anos porque a fonte "
+            "forneceu menos de cinco exercícios fiscais; não é diretamente comparável "
+            "ao CAGR de 5 anos de outros provedores."
+        )
+    if cagr is not None and statements and ano_inicial is not None and ano_final is not None:
+        lucros_por_ano = {entry.ano: entry.lucro_liquido for entry in statements.lucros}
+        lucro_inicial = lucros_por_ano.get(ano_inicial)
+        lucro_final = lucros_por_ano.get(ano_final)
+        if (
+            lucro_inicial is not None
+            and lucro_final is not None
+            and lucro_inicial > 0
+            and lucro_final > 0
+            and lucro_inicial / lucro_final < 0.2
+        ):
+            avisos.append(
+                "CAGR de lucros pode estar inflado: o lucro do ano inicial é menos "
+                "de 20% do lucro do ano final. Interprete com cautela."
+            )
+
     return (
         BankIndicators(
             roe=roe,
@@ -346,8 +376,13 @@ def calculate_indicators(
             roe_origem=roe_origem,
             p_vp_origem=p_vp_origem,
             lpa_origem=lpa_origem,
+            roe_data_base=(
+                statements.data_base
+                if statements is not None and roe_origem == "ttm_pl_recente"
+                else None
+            ),
         ),
-        dy_warnings,
+        tuple(avisos),
     )
 
 
@@ -519,10 +554,17 @@ class BankScreeningService:
         cached = self.asset_cache.get(ticker)
         if cached:
             age = now - cached.dividendos_em
+            # Caches antigos guardavam apenas o histórico anual. Sem a série datada,
+            # o DY cairia no último ano civil; força uma atualização única.
+            dated_ok = cached.asset is not None and (
+                cached.asset.eventos_dividendos is not None
+                or cached.asset.pagamentos is not None
+                or not cached.asset.dividendos_historicos
+            )
             if not cached.encontrado:
                 if age < PRICE_TTL:
                     raise LookupError("Ativo não encontrado.")
-            elif age < DIVIDENDS_TTL and cached.dividendos_em.year == now.year:
+            elif age < DIVIDENDS_TTL and cached.dividendos_em.year == now.year and dated_ok:
                 if cached.preco_em and now - cached.preco_em < PRICE_TTL:
                     asset = cached.asset
                     if fundamentos is not None and asset.fundamentos != fundamentos:
@@ -811,6 +853,7 @@ class BankScreeningService:
                 roe_origem=ind_raw.get("roe_origem", "indisponivel"),
                 p_vp_origem=ind_raw.get("p_vp_origem", "indisponivel"),
                 lpa_origem=ind_raw.get("lpa_origem", "indisponivel"),
+                roe_data_base=ind_raw.get("roe_data_base"),
             )
             parsed_items.append(
                 BankScreeningItem(

@@ -8,6 +8,7 @@ import httpx
 
 from app.core.config import settings
 from app.models.bank_screening import AnnualProfit, BankStatements
+from app.models.company_screening import AnnualFinancials, CompanyStatements
 from app.models.valuation import AssetData, DividendPayment, Fundamentals
 
 logger = logging.getLogger(__name__)
@@ -113,6 +114,8 @@ class ApiClient:
             "currentPrice", "regularMarketPrice", "previousClose"
         )
         roe = number("returnOnEquity")
+        margem_liquida = number("profitMargins")
+        margem_ebitda = number("ebitdaMargins")
         return Fundamentals(
             divida_liquida=debt - cash if debt is not None and cash is not None else None,
             ebitda=number("ebitda"),
@@ -126,6 +129,14 @@ class ApiClient:
             setor=str(info["sector"]) if info.get("sector") else None,
             industria=str(info["industry"]) if info.get("industry") else None,
             lpa=number("trailingEps"),
+            p_l=number("trailingPE"),
+            valor_mercado=number("marketCap"),
+            margem_liquida=margem_liquida * 100 if margem_liquida is not None else None,
+            margem_ebitda=margem_ebitda * 100 if margem_ebitda is not None else None,
+            ev_ebitda=number("enterpriseToEbitda"),
+            receita=number("totalRevenue"),
+            lucro_liquido=number("netIncomeToCommon"),
+            acoes_emitidas=number("sharesOutstanding"),
         )
 
     def get_bank_statements(self, ticker: str) -> BankStatements | None:
@@ -165,6 +176,9 @@ class ApiClient:
         stock = yf.Ticker(f"{ticker}.SA")
         income_stmt = getattr(stock, "income_stmt", None)
         balance_sheet = getattr(stock, "balance_sheet", None)
+        quarterly_balance = getattr(stock, "quarterly_balance_sheet", None)
+        ttm_income = getattr(stock, "ttm_income_stmt", None)
+        quarterly_income = getattr(stock, "quarterly_income_stmt", None)
 
         profits_by_year: dict[int, float] = {}
         net_income_row = self._extract_statement_row(income_stmt, ("Net Income", "NetIncome"))
@@ -181,6 +195,11 @@ class ApiClient:
         shares = self._extract_latest_metric(
             balance_sheet, ("Ordinary Shares Number", "Share Issued")
         )
+        equity_recent, data_base = self._extract_latest_metric_with_date(
+            quarterly_balance,
+            ("Total Equity Gross Minority Interest", "Stockholders Equity", "Common Stock Equity"),
+        )
+        profit_ttm = self._ttm_profit(ttm_income, quarterly_income)
 
         profits = tuple(
             AnnualProfit(ano=year, lucro_liquido=profits_by_year[year])
@@ -191,7 +210,111 @@ class ApiClient:
             patrimonio_liquido=equity,
             acoes_emitidas=shares,
             fonte="Yahoo Finance",
+            lucro_ttm=profit_ttm,
+            patrimonio_recente=equity_recent,
+            data_base=data_base,
         )
+
+    def get_company_statements(self, ticker: str) -> CompanyStatements | None:
+        """Demonstrativos anuais do Yahoo para o screening universal; None em falha."""
+        timeout = settings.company_statements_timeout if settings.company_statements_timeout > 0 else 20.0
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                return executor.submit(self._company_statements_from_yahoo, ticker).result(timeout=timeout)
+        except TimeoutError:
+            logger.warning(
+                "Timeout na consulta de demonstrativos empresariais ao Yahoo Finance: ticker=%s",
+                ticker,
+                extra={"ticker": ticker, "provider": "yahoo"},
+            )
+        except YAHOO_EXCEPTIONS + (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            AttributeError,
+            RuntimeError,
+        ) as exc:
+            logger.warning(
+                "Falha na consulta de demonstrativos empresariais: ticker=%s tipo=%s",
+                ticker,
+                type(exc).__name__,
+                extra={"ticker": ticker, "provider": "yahoo", "error_type": type(exc).__name__},
+            )
+        return None
+
+    def _company_statements_from_yahoo(self, ticker: str) -> CompanyStatements | None:
+        try:
+            import yfinance as yf
+        except ImportError:
+            return None
+
+        stock = yf.Ticker(f"{ticker}.SA")
+        income_stmt = getattr(stock, "income_stmt", None)
+        balance_sheet = getattr(stock, "balance_sheet", None)
+        cashflow = getattr(stock, "cashflow", None)
+        quarterly_balance = getattr(stock, "quarterly_balance_sheet", None)
+        ttm_income = getattr(stock, "ttm_income_stmt", None)
+        quarterly_income = getattr(stock, "quarterly_income_stmt", None)
+
+        series_by_field: dict[str, dict[int, float]] = {
+            "receita": self._extract_year_map(income_stmt, ("Total Revenue", "Operating Revenue")),
+            "lucro_liquido": self._extract_year_map(income_stmt, ("Net Income", "NetIncome")),
+            "ebit": self._extract_year_map(income_stmt, ("EBIT", "Operating Income")),
+            "ebitda": self._extract_year_map(income_stmt, ("EBITDA", "Normalized EBITDA")),
+            "lucro_antes_imposto": self._extract_year_map(income_stmt, ("Pretax Income", "Income Before Tax")),
+            "imposto": self._extract_year_map(income_stmt, ("Tax Provision",)),
+            "divida_total": self._extract_year_map(balance_sheet, ("Total Debt",)),
+            "caixa": self._extract_year_map(
+                balance_sheet,
+                ("Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"),
+            ),
+            "patrimonio_liquido": self._extract_year_map(
+                balance_sheet, ("Stockholders Equity", "Common Stock Equity")
+            ),
+            "acoes_emitidas": self._extract_year_map(
+                balance_sheet, ("Ordinary Shares Number", "Share Issued")
+            ),
+            "capital_investido": self._extract_year_map(balance_sheet, ("Invested Capital",)),
+            "depreciacao_amortizacao": self._extract_year_map(
+                cashflow,
+                ("Depreciation And Amortization", "Depreciation Amortization Depletion"),
+            ),
+        }
+
+        years = sorted({year for mapping in series_by_field.values() for year in mapping})
+        annuals: list[AnnualFinancials] = []
+        for year in years:
+            values = {field: mapping.get(year) for field, mapping in series_by_field.items()}
+            if any(value is not None for value in values.values()):
+                annuals.append(AnnualFinancials(ano=year, **values))
+
+        equity_recent, data_base = self._extract_latest_metric_with_date(
+            quarterly_balance,
+            ("Total Equity Gross Minority Interest", "Stockholders Equity", "Common Stock Equity"),
+        )
+        profit_ttm = self._ttm_profit(ttm_income, quarterly_income)
+
+        return CompanyStatements(
+            anos=tuple(annuals),
+            fonte="Yahoo Finance",
+            lucro_ttm=profit_ttm,
+            patrimonio_recente=equity_recent,
+            data_base=data_base,
+        )
+
+    @classmethod
+    def _extract_year_map(cls, frame, labels: tuple[str, ...]) -> dict[int, float]:
+        row = cls._extract_statement_row(frame, labels)
+        if row is None:
+            return {}
+        result: dict[int, float] = {}
+        for col, value in row:
+            year = cls._extract_year(col)
+            amount = cls._finite_float(value)
+            if year is not None and amount is not None:
+                result[year] = amount
+        return result
 
     @staticmethod
     def _extract_statement_row(frame, labels: tuple[str, ...]) -> list[tuple[object, object]] | None:
@@ -227,6 +350,73 @@ class ApiClient:
             return None
         sortable.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return sortable[0][2]
+
+    @classmethod
+    def _extract_latest_metric_with_date(
+        cls, frame, labels: tuple[str, ...]
+    ) -> tuple[float | None, str | None]:
+        """Valor mais recente de uma linha e a data da coluna correspondente."""
+        row = cls._extract_statement_row(frame, labels)
+        if not row:
+            return None, None
+        candidates: list[tuple[str, float, str | None]] = []
+        for col, value in row:
+            amount = cls._finite_float(value)
+            if amount is None:
+                continue
+            candidates.append((cls._column_sort_key(col), amount, cls._column_date_iso(col)))
+        if not candidates:
+            return None, None
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        return candidates[0][1], candidates[0][2]
+
+    @classmethod
+    def _ttm_profit(cls, ttm_frame, quarterly_frame) -> float | None:
+        """Lucro dos últimos 12 meses, atribuível aos acionistas.
+
+        Prefere o demonstrativo TTM do provedor e, na ausência dele, soma os
+        quatro trimestres mais recentes disponíveis. Nunca mistura lucro total
+        com patrimônio de outra base.
+        """
+        if ttm_frame is not None:
+            value = cls._extract_latest_metric(
+                ttm_frame, ("Net Income Common Stockholders", "Net Income", "NetIncome")
+            )
+            if value is not None:
+                return value
+        row = cls._extract_statement_row(
+            quarterly_frame, ("Net Income Common Stockholders", "Net Income", "NetIncome")
+        )
+        if not row:
+            return None
+        entries: list[tuple[str, float]] = []
+        for col, value in row:
+            amount = cls._finite_float(value)
+            if amount is not None:
+                entries.append((cls._column_sort_key(col), amount))
+        if len(entries) < 4:
+            return None
+        entries.sort(key=lambda item: item[0], reverse=True)
+        return sum(amount for _, amount in entries[:4])
+
+    @staticmethod
+    def _column_sort_key(col: object) -> str:
+        return str(col).strip()
+
+    @staticmethod
+    def _column_date_iso(col: object) -> str | None:
+        if hasattr(col, "date"):
+            try:
+                return col.date().isoformat()
+            except (AttributeError, TypeError, ValueError):
+                pass
+        text = str(col).strip()
+        if len(text) >= 10:
+            try:
+                return date.fromisoformat(text[:10]).isoformat()
+            except ValueError:
+                return None
+        return None
 
     @staticmethod
     def _extract_year(col: object) -> int | None:
@@ -323,6 +513,11 @@ class ApiClient:
 
         raw_history = item.get("dividends") or item.get("dividendsData") or item.get("dividendData") or []
         history, warnings, payments, event_count = self._parse_dividends(raw_history)
+        # Série datada por data ex: base comparável ao conceito de LTM usado pelos
+        # provedores de mercado (Status Invest/Investidor10). Sem ela, o DY da BRAPI
+        # usaria a data de pagamento e poderia capturar um provento cuja data ex está
+        # fora da janela de 12 meses.
+        eventos = self._dated_dividend_events(raw_history)
         raw_yield = item.get("dividendYield")
         normalized_yield = self._normalize_yield(raw_yield)
         if raw_yield is not None and normalized_yield is None:
@@ -340,6 +535,7 @@ class ApiClient:
             avisos=tuple(warnings),
             pagamentos=payments,
             eventos_encontrados=event_count,
+            eventos_dividendos=eventos,
         )
 
     def _from_yahoo(self, ticker: str) -> AssetData | None:
@@ -361,6 +557,7 @@ class ApiClient:
         info = stock.info
         dividends = stock.dividends
         history: dict[int, float] = {}
+        events: list[DividendPayment] = []
         warnings: list[str] = []
         event_count = 0
         if dividends is not None:
@@ -383,10 +580,12 @@ class ApiClient:
                 event_count += 1
                 if event_date <= date.today():
                     history[event_date.year] = history.get(event_date.year, 0.0) + amount
+                    events.append(DividendPayment(event_date, amount))
 
         warnings.append(
             "O Yahoo Finance fornece datas ex-dividendo, não datas de pagamento; "
-            "o histórico anual usa essas datas e os dividendos pagos nos últimos 12 meses não estão disponíveis."
+            "o Dividend Yield do screening usa essas datas como aproximação do LTM "
+            "e pode omitir JCP ou proventos não registrados na fonte."
         )
         raw_yield = info.get("dividendYield")
         yield_value = self._normalize_yield(raw_yield)
@@ -407,6 +606,7 @@ class ApiClient:
             fonte="Yahoo Finance",
             avisos=tuple(warnings),
             eventos_encontrados=event_count,
+            eventos_dividendos=tuple(events) if events else None,
         )
 
     def _aggregate_dividends(self, raw_history) -> dict[int, float]:
@@ -469,6 +669,48 @@ class ApiClient:
                 "foram omitidos e o valor pode estar incompleto."
             )
         return aggregated, list(dict.fromkeys(warnings)), tuple(payments) if payments else None, event_count
+
+    @staticmethod
+    def _dated_dividend_events(
+        raw_history,
+    ) -> tuple[DividendPayment, ...] | None:
+        """Série datada de proventos por data ex (fallback: pagamento/data).
+
+        A data ex é a referência usada pelos provedores de mercado para o
+        Dividend Yield de 12 meses. Quando ela não existe, usa-se a data de
+        pagamento para não perder o evento. Eventos futuros são descartados.
+        """
+        if isinstance(raw_history, dict):
+            raw_history = raw_history.get("cashDividends") or []
+        if not isinstance(raw_history, list):
+            return None
+        events: list[DividendPayment] = []
+        today = date.today()
+        for item in raw_history:
+            if not isinstance(item, dict):
+                continue
+            value = next(
+                (item[key] for key in ("value", "amount", "cashAmount", "rate") if item.get(key) is not None),
+                None,
+            )
+            date_value = (
+                item.get("exDate")
+                or item.get("paymentDate")
+                or item.get("date")
+                or item.get("lastDatePrior")
+                or item.get("label")
+            )
+            if value is None or date_value is None:
+                continue
+            try:
+                event_date = date.fromisoformat(str(date_value)[:10])
+                amount = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not isfinite(amount) or amount < 0 or event_date > today:
+                continue
+            events.append(DividendPayment(event_date, amount))
+        return tuple(events) if events else None
 
     @staticmethod
     def _normalize_yield(value) -> float | None:

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f7fb">
   <title>Como funciona e fontes dos dados | Preço Justo Bazin</title>
-  <link rel="stylesheet" href="/static/styles.css?v=16">
+  <link rel="stylesheet" href="/static/styles.css?v=17">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -22,6 +22,7 @@
         <a href="/calculadora">Calculadora</a>
         <a href="/cash-yield">Cash-yield</a>
         <a href="/bancos">Bancos</a>
+        <a href="/empresas">Empresas</a>
         <a href="/como-funciona" aria-current="page">Como funciona</a>
         <a href="/ranking"{% if not ranking_enabled %} hidden{% endif %}>Ranking Bazin</a>
       </nav>
@@ -106,7 +107,7 @@
           <li><strong>Preço atual:</strong> usado no denominador do preço justo e no cálculo do dividend yield.</li>
           <li><strong>Dividendos históricos:</strong> valores pagos ou com data ex informada, agrupados por ano.</li>
           <li><strong>Datas dos eventos:</strong> data de pagamento, data ex e data-com, quando a fonte informa. Nem toda fonte informa todas.</li>
-          <li><strong>Indicadores de balanço:</strong> dívida líquida, EBITDA, caixa, ROE, liquidez, volume negociado e fluxo de caixa. Entram apenas na análise detalhada e no filtro da lista cash-yield.</li>
+          <li><strong>Indicadores de balanço:</strong> dívida líquida, EBITDA, caixa, ROE, liquidez, volume negociado e fluxo de caixa. O ROE é calculado pela aplicação como lucro líquido dos últimos 12 meses dividido pelo patrimônio líquido total consolidado do balanço mais recente; não usamos o ROE pronto do provedor como regra. Esses dados entram apenas na análise detalhada e no filtro da lista cash-yield.</li>
           <li><strong>Cotações diárias e proventos do histórico de mercado:</strong> coletados pela rotina separada, apenas quando ela é executada.</li>
         </ul>
       </article>

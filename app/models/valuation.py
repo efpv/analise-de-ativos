@@ -26,6 +26,14 @@ class Fundamentals:
     setor: str | None = None
     industria: str | None = None
     lpa: float | None = None
+    p_l: float | None = None
+    valor_mercado: float | None = None
+    margem_liquida: float | None = None
+    margem_ebitda: float | None = None
+    ev_ebitda: float | None = None
+    receita: float | None = None
+    lucro_liquido: float | None = None
+    acoes_emitidas: float | None = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,10 @@ class AssetData:
     pagamentos: tuple[DividendPayment, ...] | None = None
     eventos_encontrados: int | None = None
     fundamentos: Fundamentals | None = None
+    # Proventos datados por data ex (ou pagamento quando a ex não existe).
+    # O screening usa esta série para calcular o Dividend Yield dos últimos 12 meses
+    # de forma comparável entre BRAPI e Yahoo Finance.
+    eventos_dividendos: tuple[DividendPayment, ...] | None = None
 
 
 @dataclass(frozen=True)

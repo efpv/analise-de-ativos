@@ -20,7 +20,8 @@ const sampleItems = [
     elegivel: true,
     motivos: [],
     roe: 18.5,
-    roe_origem: "yahoo",
+    roe_origem: "ttm_pl_recente",
+    roe_data_base: "2026-09-30",
     p_vp: 0.87,
     p_vp_origem: "yahoo",
     dy: 8.4,
@@ -258,6 +259,7 @@ test("renderiza 9 colunas em pt-BR, cores por status, linha aprovada e destaques
   assert.match(row1.children[3].children[0].textContent, /90,0/);
   assert.equal(row1.children[4].textContent, "18,5%");
   assert.equal(row1.children[4].className, "indicator indicator-bom");
+  assert.match(row1.children[4].title, /TTM \/ PL consolidado recente · 2026-09-30/);
   assert.equal(row1.children[5].textContent, "0,87");
   assert.equal(row1.children[5].className, "indicator indicator-excelente");
   assert.equal(row1.children[6].textContent, "8,4%");
