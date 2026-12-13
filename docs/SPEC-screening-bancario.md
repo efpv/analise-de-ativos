@@ -284,12 +284,13 @@ Não usar o fallback contábil para `UNIT` (a quantidade de ações e a cotaçã
 Preço: `AssetData.preco_atual`.
 Dividendos:
 
-1. **LTM** (`dy_origem="ltm"`): se `AssetData.pagamentos` não for `None` e tiver ao menos um pagamento no intervalo `(hoje - 1 ano, hoje]`, somar esses pagamentos e dividir pelo preço atual.
-2. **Último ano civil encerrado** (`dy_origem="ultimo_ano_civil"`): usar `dividendos_historicos.get(ano_atual - 1, 0.0) ÷ preço atual × 100`.
-3. **Sem dividendos registrados** (`dy_origem="sem_dividendos"`): `0.0` quando o histórico existe, mas o valor do último ano é zero.
-4. **Indisponível** (`dy_origem="indisponivel"`): `None` quando não há histórico confiável.
+1. **LTM por data ex** (`dy_origem="ltm"`): se `AssetData.eventos_dividendos` existir e tiver ao menos um evento no intervalo `(hoje - 1 ano, hoje]`, somar esses eventos e dividir pelo preço atual. Essa é a base comparável ao conceito de "últimos 12 meses" usado por Status Invest e Investidor10, pois usa a data ex (ou a data de pagamento quando a ex não existe). O Yahoo Finance só fornece datas ex; a BRAPI fornece `exDate` e `paymentDate`.
+2. **LTM por data de pagamento** (`dy_origem="ltm"`): quando `eventos_dividendos` não existe, mas `AssetData.pagamentos` existe e tem ao menos um pagamento no intervalo `(hoje - 1 ano, hoje]`, somar esses pagamentos. Caminho mantido para compatibilidade com ativos cacheados/legados.
+3. **Último ano civil encerrado** (`dy_origem="ultimo_ano_civil"`): usar `dividendos_historicos.get(ano_atual - 1, 0.0) ÷ preço atual × 100`. Só é usado quando não há série datada disponível.
+4. **Sem dividendos registrados** (`dy_origem="sem_dividendos"`): `0.0` quando o histórico existe, mas o valor do último ano é zero.
+5. **Indisponível** (`dy_origem="indisponivel"`): `None` quando não há histórico confiável.
 
-Se a fonte sinalizar que o LTM está incompleto, manter o LTM e adicionar aviso ao item (`avisos`), sem trocar silenciosamente para o ano civil.
+A preferência pela data ex evita capturar um provento cuja data ex está fora da janela de 12 meses (caso típico de dividendos anuais pagos com atraso). Se a fonte sinalizar que o LTM está incompleto, manter o LTM e adicionar aviso ao item (`avisos`), sem trocar silenciosamente para o ano civil. O cache de ativos deve persistir `eventos_dividendos`, `pagamentos` e `avisos`; caso contrário o LTM degrada para o ano civil na segunda varredura.
 
 ### 6.5 CAGR de lucros
 
@@ -316,6 +317,8 @@ Exemplos:
 - Primeiro ano com prejuízo → CAGR indisponível; não usar valor absoluto nem sinal trocado.
 
 A coluna da tabela deve exibir o valor e a janela efetiva (tooltip ou sufixo). Não rotular como "5 anos" uma janela menor. O requisito "CAGR Lucros 5 Anos" é atendido como "até 5 anos fiscais", com transparência.
+
+O Yahoo Finance normalmente devolve apenas quatro exercícios fiscais anuais. Quando a janela efetiva for menor que quatro intervalos (por exemplo, 2022–2025, 3a), o item deve receber um aviso explícito de que o CAGR não é diretamente comparável ao de 5 anos de outros provedores. Se o lucro do ano inicial for menor que 20% do lucro do ano final, adicionar também um aviso de possível inflação por base baixa. Esses avisos são informativos e não alteram o valor calculado.
 
 ### 6.6 LPA
 
