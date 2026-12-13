@@ -420,6 +420,11 @@ class ApiClient:
 
         raw_history = item.get("dividends") or item.get("dividendsData") or item.get("dividendData") or []
         history, warnings, payments, event_count = self._parse_dividends(raw_history)
+        # Série datada por data ex: base comparável ao conceito de LTM usado pelos
+        # provedores de mercado (Status Invest/Investidor10). Sem ela, o DY da BRAPI
+        # usaria a data de pagamento e poderia capturar um provento cuja data ex está
+        # fora da janela de 12 meses.
+        eventos = self._dated_dividend_events(raw_history)
         raw_yield = item.get("dividendYield")
         normalized_yield = self._normalize_yield(raw_yield)
         if raw_yield is not None and normalized_yield is None:
@@ -437,6 +442,7 @@ class ApiClient:
             avisos=tuple(warnings),
             pagamentos=payments,
             eventos_encontrados=event_count,
+            eventos_dividendos=eventos,
         )
 
     def _from_yahoo(self, ticker: str) -> AssetData | None:
@@ -458,6 +464,7 @@ class ApiClient:
         info = stock.info
         dividends = stock.dividends
         history: dict[int, float] = {}
+        events: list[DividendPayment] = []
         warnings: list[str] = []
         event_count = 0
         if dividends is not None:
@@ -480,10 +487,12 @@ class ApiClient:
                 event_count += 1
                 if event_date <= date.today():
                     history[event_date.year] = history.get(event_date.year, 0.0) + amount
+                    events.append(DividendPayment(event_date, amount))
 
         warnings.append(
             "O Yahoo Finance fornece datas ex-dividendo, não datas de pagamento; "
-            "o histórico anual usa essas datas e os dividendos pagos nos últimos 12 meses não estão disponíveis."
+            "o Dividend Yield do screening usa essas datas como aproximação do LTM "
+            "e pode omitir JCP ou proventos não registrados na fonte."
         )
         raw_yield = info.get("dividendYield")
         yield_value = self._normalize_yield(raw_yield)
@@ -504,6 +513,7 @@ class ApiClient:
             fonte="Yahoo Finance",
             avisos=tuple(warnings),
             eventos_encontrados=event_count,
+            eventos_dividendos=tuple(events) if events else None,
         )
 
     def _aggregate_dividends(self, raw_history) -> dict[int, float]:
@@ -566,6 +576,48 @@ class ApiClient:
                 "foram omitidos e o valor pode estar incompleto."
             )
         return aggregated, list(dict.fromkeys(warnings)), tuple(payments) if payments else None, event_count
+
+    @staticmethod
+    def _dated_dividend_events(
+        raw_history,
+    ) -> tuple[DividendPayment, ...] | None:
+        """Série datada de proventos por data ex (fallback: pagamento/data).
+
+        A data ex é a referência usada pelos provedores de mercado para o
+        Dividend Yield de 12 meses. Quando ela não existe, usa-se a data de
+        pagamento para não perder o evento. Eventos futuros são descartados.
+        """
+        if isinstance(raw_history, dict):
+            raw_history = raw_history.get("cashDividends") or []
+        if not isinstance(raw_history, list):
+            return None
+        events: list[DividendPayment] = []
+        today = date.today()
+        for item in raw_history:
+            if not isinstance(item, dict):
+                continue
+            value = next(
+                (item[key] for key in ("value", "amount", "cashAmount", "rate") if item.get(key) is not None),
+                None,
+            )
+            date_value = (
+                item.get("exDate")
+                or item.get("paymentDate")
+                or item.get("date")
+                or item.get("lastDatePrior")
+                or item.get("label")
+            )
+            if value is None or date_value is None:
+                continue
+            try:
+                event_date = date.fromisoformat(str(date_value)[:10])
+                amount = float(value)
+            except (TypeError, ValueError):
+                continue
+            if not isfinite(amount) or amount < 0 or event_date > today:
+                continue
+            events.append(DividendPayment(event_date, amount))
+        return tuple(events) if events else None
 
     @staticmethod
     def _normalize_yield(value) -> float | None:

@@ -48,6 +48,10 @@ class AssetData:
     pagamentos: tuple[DividendPayment, ...] | None = None
     eventos_encontrados: int | None = None
     fundamentos: Fundamentals | None = None
+    # Proventos datados por data ex (ou pagamento quando a ex não existe).
+    # O screening usa esta série para calcular o Dividend Yield dos últimos 12 meses
+    # de forma comparável entre BRAPI e Yahoo Finance.
+    eventos_dividendos: tuple[DividendPayment, ...] | None = None
 
 
 @dataclass(frozen=True)

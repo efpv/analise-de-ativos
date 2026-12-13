@@ -215,6 +215,11 @@ def status_dy(value: float | None) -> IndicatorStatus:
 def calculate_cagr(
     values: tuple[tuple[int, float], ...],
 ) -> tuple[float | None, int | None, int | None, int | None]:
+    """CAGR = ((valor_final / valor_inicial) ** (1 / anos) - 1) * 100.
+
+    Usa até 5 exercícios, a maior sequência consecutiva terminando no mais recente,
+    mínimo de 4 observações e valores inicial/final positivos.
+    """
     valid: dict[int, float] = {}
     for year, amount in values:
         if isfinite(amount):
@@ -252,6 +257,17 @@ def calculate_cagr(
 def calculate_dy(
     asset: AssetData, today: date | None = None
 ) -> tuple[float | None, DyOrigin, tuple[str, ...]]:
+    """Dividend Yield = proventos de 12 meses / preço atual, em %.
+
+    Ordem de prioridade:
+    1. proventos datados por data ex (`eventos_dividendos`), base comparável aos
+       provedores de mercado;
+    2. pagamentos datados (`pagamentos`), quando não há série por data ex;
+    3. total do último ano civil encerrado (`dividendos_historicos`);
+    4. zero ou indisponível.
+
+    A janela é sempre `(hoje - 1 ano, hoje]`; eventos futuros nunca entram.
+    """
     today = today or date.today()
     if not isfinite(asset.preco_atual) or asset.preco_atual <= 0:
         return None, "indisponivel", ()
@@ -262,8 +278,22 @@ def calculate_dy(
         cutoff = today.replace(year=today.year - 1, day=28)
 
     ltm_warnings = tuple(
-        warning for warning in asset.avisos if "LTM" in warning or "incompleto" in warning.lower()
+        warning
+        for warning in asset.avisos
+        if "LTM" in warning or "ex-dividendo" in warning.lower() or "incompleto" in warning.lower()
     )
+
+    # A série por data ex é a base comparável ao conceito de "últimos 12 meses"
+    # usado por Status Invest/Investidor10. Ela tem prioridade sobre as datas de
+    # pagamento porque um provento pago dentro da janela pode ter data ex fora dela.
+    if asset.eventos_dividendos:
+        ltm_events = [
+            item.valor
+            for item in asset.eventos_dividendos
+            if cutoff < item.data <= today and isfinite(item.valor) and item.valor >= 0
+        ]
+        if ltm_events:
+            return (sum(ltm_events) / asset.preco_atual) * 100.0, "ltm", ltm_warnings
 
     if asset.pagamentos is not None:
         ltm_payments = [

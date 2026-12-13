@@ -165,6 +165,13 @@ def status_lpa(value: float | None) -> LpaStatus:
 def calculate_cagr(
     lucros: tuple[AnnualProfit, ...],
 ) -> tuple[float | None, int | None, int | None, int | None]:
+    """CAGR de lucros na maior janela consecutiva disponível (até 5 exercícios).
+
+    Fórmula: ((lucro_final / lucro_inicial) ** (1 / (ano_final - ano_inicial)) - 1) * 100.
+    Exige pelo menos 4 observações anuais (3 intervalos) e lucros inicial/final positivos.
+    O retorno inclui (cagr, ano_inicial, ano_final, janela_em_anos) para que a UI
+    nunca rotule uma janela de 3 anos como se fosse de 5 anos.
+    """
     valid: dict[int, float] = {}
     for entry in lucros:
         if isfinite(entry.lucro_liquido):
@@ -202,6 +209,12 @@ def calculate_cagr(
 def calculate_roe(
     fundamentos: Fundamentals | None, statements: BankStatements | None
 ) -> tuple[float | None, Origin]:
+    """ROE = lucro líquido / patrimônio líquido, em %.
+
+    Prioridade: ROE do Yahoo (já em base LTM). Fallback contábil: último lucro
+    anual / patrimônio líquido final do balanço. Não estima média de PL porque a
+    fonte não expõe o PL de anos anteriores na mesma chamada.
+    """
     if fundamentos and fundamentos.roe is not None and isfinite(fundamentos.roe):
         return fundamentos.roe, "yahoo"
     if (
@@ -222,6 +235,11 @@ def calculate_p_vp(
     fundamentos: Fundamentals | None,
     statements: BankStatements | None,
 ) -> tuple[float | None, Origin]:
+    """P/VP = preço / valor patrimonial por ação.
+
+    Prioridade: priceToBook do Yahoo. Fallback: preço / (PL / ações emitidas),
+    apenas para STOCK; em UNIT a cotação e a quantidade de ações não têm a mesma base.
+    """
     if fundamentos and fundamentos.p_vp is not None and isfinite(fundamentos.p_vp) and fundamentos.p_vp > 0:
         return fundamentos.p_vp, "yahoo"
     if (
@@ -245,6 +263,11 @@ def calculate_lpa(
     fundamentos: Fundamentals | None,
     statements: BankStatements | None,
 ) -> tuple[float | None, float | None, Origin]:
+    """LPA = lucro por ação; LPA yield = LPA / preço, em %.
+
+    Prioridade: trailingEps do Yahoo. Fallback: último lucro anual / ações emitidas,
+    apenas para STOCK (em UNIT a base de ações não é comparável).
+    """
     lpa: float | None = None
     lpa_origem: Origin = "indisponivel"
     if fundamentos and fundamentos.lpa is not None and isfinite(fundamentos.lpa):
@@ -282,6 +305,30 @@ def calculate_indicators(
     dy, dy_origem, dy_warnings = calculate_dy(asset, today=today)
     cagr, ano_inicial, ano_final, janela = calculate_cagr(statements.lucros if statements else ())
     lpa, lpa_yield, lpa_origem = calculate_lpa(asset.preco_atual, asset_type, fundamentos, statements)
+
+    avisos = list(dy_warnings)
+    if cagr is not None and janela is not None and janela < 4:
+        avisos.append(
+            f"CAGR de lucros calculado em janela de {janela} anos porque a fonte "
+            "forneceu menos de cinco exercícios fiscais; não é diretamente comparável "
+            "ao CAGR de 5 anos de outros provedores."
+        )
+    if cagr is not None and statements and ano_inicial is not None and ano_final is not None:
+        lucros_por_ano = {entry.ano: entry.lucro_liquido for entry in statements.lucros}
+        lucro_inicial = lucros_por_ano.get(ano_inicial)
+        lucro_final = lucros_por_ano.get(ano_final)
+        if (
+            lucro_inicial is not None
+            and lucro_final is not None
+            and lucro_inicial > 0
+            and lucro_final > 0
+            and lucro_inicial / lucro_final < 0.2
+        ):
+            avisos.append(
+                "CAGR de lucros pode estar inflado: o lucro do ano inicial é menos "
+                "de 20% do lucro do ano final. Interprete com cautela."
+            )
+
     return (
         BankIndicators(
             roe=roe,
@@ -298,7 +345,7 @@ def calculate_indicators(
             p_vp_origem=p_vp_origem,
             lpa_origem=lpa_origem,
         ),
-        dy_warnings,
+        tuple(avisos),
     )
 
 
@@ -470,10 +517,17 @@ class BankScreeningService:
         cached = self.asset_cache.get(ticker)
         if cached:
             age = now - cached.dividendos_em
+            # Caches antigos guardavam apenas o histórico anual. Sem a série datada,
+            # o DY cairia no último ano civil; força uma atualização única.
+            dated_ok = cached.asset is not None and (
+                cached.asset.eventos_dividendos is not None
+                or cached.asset.pagamentos is not None
+                or not cached.asset.dividendos_historicos
+            )
             if not cached.encontrado:
                 if age < PRICE_TTL:
                     raise LookupError("Ativo não encontrado.")
-            elif age < DIVIDENDS_TTL and cached.dividendos_em.year == now.year:
+            elif age < DIVIDENDS_TTL and cached.dividendos_em.year == now.year and dated_ok:
                 if cached.preco_em and now - cached.preco_em < PRICE_TTL:
                     asset = cached.asset
                     if fundamentos is not None and asset.fundamentos != fundamentos:

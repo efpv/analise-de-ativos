@@ -180,6 +180,51 @@ def test_dy_prefere_ltm_e_respeita_fallbacks():
     assert calculate_dy(empty_asset, TODAY) == (None, "indisponivel", ())
 
 
+def test_dy_prioriza_eventos_datados_por_data_ex():
+    # Mesmo com histórico anual do último ano civil, a série datada (data ex)
+    # deve prevalecer para reproduzir o LTM usado pelos provedores de mercado.
+    dated = AssetData(
+        ticker="PINE4", empresa="Banco Pine", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={2025: 0.4}, fonte="Yahoo Finance", pagamentos=None,
+        eventos_dividendos=(
+            DividendPayment(date(2026, 3, 1), 0.5),
+            DividendPayment(date(2026, 5, 1), 0.3),
+            DividendPayment(date(2025, 3, 1), 9.0),
+        ),
+        avisos=("O Yahoo Finance fornece datas ex-dividendo; LTM aproximado.",),
+    )
+    dy, origem, avisos = calculate_dy(dated, TODAY)
+    assert dy == pytest.approx(8.0)
+    assert origem == "ltm"
+    assert any("ex-dividendo" in aviso for aviso in avisos)
+
+
+def test_dy_eventos_datados_tem_prioridade_sobre_pagamentos():
+    asset = AssetData(
+        ticker="ITUB4", empresa="Itaú", preco_atual=20.0, dividend_yield=None,
+        dividendos_historicos={2025: 1.0}, fonte="BRAPI",
+        pagamentos=(DividendPayment(date(2026, 3, 1), 2.0),),
+        eventos_dividendos=(DividendPayment(date(2026, 1, 5), 1.0),),
+    )
+    assert calculate_dy(asset, TODAY) == (pytest.approx(5.0), "ltm", ())
+
+
+def test_cache_sqlite_preserva_eventos_datados_e_dy_ltm(tmp_path):
+    asset = AssetData(
+        ticker="TEST4", empresa="Banco Teste", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={2025: 1.0}, fonte="Yahoo Finance",
+        eventos_dividendos=(DividendPayment(date(2026, 3, 1), 0.7),),
+        avisos=("O Yahoo Finance fornece datas ex-dividendo.",),
+    )
+    cache = AssetCacheRepository(str(tmp_path / "assets.sqlite"))
+    cache.save_asset(asset, datetime(2026, 6, 1, tzinfo=timezone.utc))
+    loaded = cache.get("TEST4")
+    assert loaded is not None and loaded.asset is not None
+    assert loaded.asset.eventos_dividendos == asset.eventos_dividendos
+    assert loaded.asset.avisos == asset.avisos
+    assert calculate_dy(loaded.asset, TODAY) == (pytest.approx(7.0), "ltm", ("O Yahoo Finance fornece datas ex-dividendo.",))
+
+
 def test_cagr_janelas_lacunas_e_prejuizos():
     five = tuple(AnnualProfit(2021 + i, 100.0 * (1.1 ** i)) for i in range(5))
     cagr5, ini5, fim5, jan5 = calculate_cagr(five)
@@ -213,6 +258,31 @@ def test_cagr_janelas_lacunas_e_prejuizos():
 
     loss_end = (AnnualProfit(2022, 100.0), AnnualProfit(2023, 110.0), AnnualProfit(2024, 121.0), AnnualProfit(2025, -5.0))
     assert calculate_cagr(loss_end) == (None, None, None, None)
+
+
+def test_indicadores_avisam_cagr_curto_e_base_baixa():
+    asset = AssetData(
+        ticker="PINE4", empresa="Banco Pine", preco_atual=10.0, dividend_yield=None,
+        dividendos_historicos={2025: 0.4}, fonte="Yahoo Finance",
+        pagamentos=None,
+        eventos_dividendos=(DividendPayment(date(2026, 3, 1), 0.4),),
+    )
+    statements = BankStatements(
+        lucros=(
+            AnnualProfit(2022, 40.0),
+            AnnualProfit(2023, 180.0),
+            AnnualProfit(2024, 258.0),
+            AnnualProfit(2025, 443.0),
+        ),
+        patrimonio_liquido=1405.0,
+        acoes_emitidas=232.0,
+    )
+    indicadores, avisos = calculate_indicators(
+        asset, "STOCK", Fundamentals(roe=41.0, p_vp=1.47, lpa=2.73), statements
+    )
+    assert indicadores.cagr_janela_anos == 3
+    assert any("janela de 3 anos" in aviso for aviso in avisos)
+    assert any("pode estar inflado" in aviso for aviso in avisos)
 
 
 def test_lpa_fallback_lpa_yield_e_lpa_negativo():
