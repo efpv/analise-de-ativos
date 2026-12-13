@@ -263,11 +263,12 @@ Falha em um ativo não interrompe a varredura: o item entra com indicadores ause
 
 Prioridade:
 
-1. `Fundamentals.roe` (Yahoo `returnOnEquity`, já em percentual).
-2. Fallback: `lucro_liquido_ultimo_ano ÷ patrimonio_liquido_ultimo_ano × 100`, usando o último ano fiscal com ambos positivos.
-3. `None` se não houver dados válidos.
+1. **TTM / PL consolidado recente:** `lucro líquido dos últimos 12 meses atribuível aos acionistas ÷ patrimônio líquido total consolidado do balanço mais recente × 100`. O lucro prioriza `netIncomeToCommon`; na ausência, soma os quatro trimestres mais recentes de `Net Income Common Stockholders` / `Net Income`. O patrimônio prioriza `Total Equity Gross Minority Interest` do balanço trimestral.
+2. **Fallback anual:** `lucro_liquido_ultimo_ano ÷ patrimonio_liquido_ultimo_ano × 100`, usando o último ano fiscal com ambos positivos (base consistente do mesmo exercício).
+3. **Último recurso:** `Fundamentals.roe` (Yahoo `returnOnEquity`) com a metodologia do provedor sinalizada.
+4. `None` se não houver dados válidos.
 
-Registrar `roe_origem` como `yahoo`, `demonstrativo` ou `indisponivel`. Não calcular ROE com patrimônio líquido menor ou igual a zero.
+Registrar `roe_origem` como `ttm_pl_recente`, `anual_pl_recente`, `yahoo` ou `indisponivel`, além de `roe_data_base` com a data do balanço usado na base TTM. Não calcular ROE com patrimônio líquido menor ou igual a zero.
 
 ### 6.3 P/VP
 

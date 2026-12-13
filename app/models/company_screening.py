@@ -6,7 +6,14 @@ Setor = str
 Segmento = str
 IndicatorStatus = Literal["excelente", "bom", "regular", "ruim", "indisponivel"]
 ScoreClass = Literal["excelente", "muito_boa", "boa", "regular", "fraca", "indisponivel"]
-Origin = Literal["yahoo", "demonstrativo", "proxy_lucro_liquido", "indisponivel"]
+Origin = Literal[
+    "ttm_pl_recente",
+    "anual_pl_recente",
+    "yahoo",
+    "demonstrativo",
+    "proxy_lucro_liquido",
+    "indisponivel",
+]
 DyOrigin = Literal["ltm", "ultimo_ano_civil", "sem_dividendos", "indisponivel"]
 
 
@@ -32,6 +39,11 @@ class CompanyStatements:
     anos: tuple[AnnualFinancials, ...]
     fonte: str = "Yahoo Finance"
     avisos: tuple[str, ...] = ()
+    # Base usada pelo ROE calculado pela aplicação: lucro TTM atribuível aos
+    # acionistas e patrimônio líquido total consolidado do balanço mais recente.
+    lucro_ttm: float | None = None
+    patrimonio_recente: float | None = None
+    data_base: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +73,7 @@ class CompanyIndicators:
     p_vp_origem: Origin = "indisponivel"
     dy_origem: DyOrigin = "indisponivel"
     valor_mercado_origem: Origin = "indisponivel"
+    roe_data_base: str | None = None
     cagr_lucros_ano_inicial: int | None = None
     cagr_lucros_ano_final: int | None = None
     cagr_lucros_janela_anos: int | None = None

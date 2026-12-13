@@ -174,12 +174,29 @@ def test_score_limites_e_exemplo_secao_7_6():
     assert ex_item.aprovado is True
 
 
-def test_roe_yahoo_fallback_e_patrimonio_negativo():
+def test_roe_ttm_pl_recente_anual_yahoo_e_patrimonio_negativo():
     fund = Fundamentals(roe=21.5)
     assert calculate_roe(fund, None) == (21.5, "yahoo")
 
-    stmts = CompanyStatements(anos=(AnnualFinancials(ano=2025, lucro_liquido=200.0, patrimonio_liquido=1000.0),))
-    assert calculate_roe(None, stmts) == (pytest.approx(20.0), "demonstrativo")
+    # TTM / PL consolidado recente tem prioridade sobre o ROE pronto do provedor.
+    stmts = CompanyStatements(
+        anos=(AnnualFinancials(ano=2025, lucro_liquido=200.0, patrimonio_liquido=1000.0),),
+        lucro_ttm=250.0,
+        patrimonio_recente=1250.0,
+        data_base="2026-09-30",
+    )
+    assert calculate_roe(Fundamentals(roe=21.5, lucro_liquido=250.0), stmts) == (
+        pytest.approx(20.0), "ttm_pl_recente"
+    )
+    assert calculate_roe(None, stmts) == (pytest.approx(20.0), "ttm_pl_recente")
+
+    annual_only = CompanyStatements(
+        anos=(AnnualFinancials(ano=2025, lucro_liquido=200.0, patrimonio_liquido=1000.0),)
+    )
+    assert calculate_roe(None, annual_only) == (pytest.approx(20.0), "anual_pl_recente")
+    assert calculate_roe(Fundamentals(roe=21.5), annual_only) == (
+        pytest.approx(20.0), "anual_pl_recente"
+    )
 
     neg_eq = CompanyStatements(anos=(AnnualFinancials(ano=2025, lucro_liquido=200.0, patrimonio_liquido=-500.0),))
     assert calculate_roe(None, neg_eq) == (None, "indisponivel")

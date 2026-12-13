@@ -50,6 +50,19 @@ const SCORE_LABELS = {
   indisponivel: "Indisponível",
 };
 
+const ROE_ORIGIN_LABELS = {
+  ttm_pl_recente: "TTM / PL consolidado recente",
+  anual_pl_recente: "último exercício / PL",
+  yahoo: "metodologia do provedor",
+  demonstrativo: "demonstrativo",
+  indisponivel: "indisponível",
+};
+
+function formatRoeOrigin(origem, dataBase) {
+  const label = ROE_ORIGIN_LABELS[origem] || origem || "indisponível";
+  return dataBase ? `${label} · ${dataBase}` : label;
+}
+
 const FILTER_INPUTS = [
   { name: "setor", element: sectorSelect, kind: "select", defaultValue: "" },
   { name: "segmento", element: segmentSelect, kind: "select", defaultValue: "" },
@@ -388,7 +401,7 @@ function openDetailModal(item) {
   ]);
 
   addModalSection(panel, "Fundamentais", [
-    ["ROE", `${formatPercent(item.roe)} (${item.roe_origem})`],
+    ["ROE", `${formatPercent(item.roe)} (${formatRoeOrigin(item.roe_origem, item.roe_data_base)})`],
     ["ROIC", `${formatPercent(item.roic)} (${item.roic_origem})`],
     ["Margem Líquida", `${formatPercent(item.margem_liquida)} (${item.margem_liquida_origem})`],
     ["Margem EBITDA", formatPercent(item.margem_ebitda)],

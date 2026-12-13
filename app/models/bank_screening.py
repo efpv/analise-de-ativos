@@ -11,7 +11,7 @@ BankCategory = Literal[
 ]
 IndicatorStatus = Literal["excelente", "bom", "regular", "ruim", "indisponivel"]
 ScoreClass = Literal["excelente", "muito_bom", "bom", "regular", "nao_recomendado", "indisponivel"]
-Origin = Literal["yahoo", "demonstrativo", "indisponivel"]
+Origin = Literal["ttm_pl_recente", "anual_pl_recente", "yahoo", "demonstrativo", "indisponivel"]
 DyOrigin = Literal["ltm", "ultimo_ano_civil", "sem_dividendos", "indisponivel"]
 LpaStatus = Literal["positivo", "negativo", "indisponivel"]
 
@@ -28,6 +28,11 @@ class BankStatements:
     patrimonio_liquido: float | None = None
     acoes_emitidas: float | None = None
     fonte: str = "Yahoo Finance"
+    # Base usada pelo ROE calculado pela aplicação: lucro TTM atribuível aos
+    # acionistas e patrimônio líquido total consolidado do balanço mais recente.
+    lucro_ttm: float | None = None
+    patrimonio_recente: float | None = None
+    data_base: str | None = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +50,7 @@ class BankIndicators:
     roe_origem: Origin = "indisponivel"
     p_vp_origem: Origin = "indisponivel"
     lpa_origem: Origin = "indisponivel"
+    roe_data_base: str | None = None
 
 
 @dataclass(frozen=True)
