@@ -30,7 +30,7 @@ from app.services.ticker_service import TickerService
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 2
 DIVIDENDS_TTL = timedelta(days=30)
 PRICE_TTL = timedelta(days=1)
 STALE_SCAN = timedelta(minutes=10)
@@ -209,23 +209,55 @@ def calculate_cagr(
 def calculate_roe(
     fundamentos: Fundamentals | None, statements: BankStatements | None
 ) -> tuple[float | None, Origin]:
-    """ROE = lucro líquido / patrimônio líquido, em %.
+    """ROE = 100 × (lucro líquido dos últimos 12 meses atribuível aos acionistas)
+    ÷ (patrimônio líquido total consolidado do balanço mais recente).
 
-    Prioridade: ROE do Yahoo (já em base LTM). Fallback contábil: último lucro
-    anual / patrimônio líquido final do balanço. Não estima média de PL porque a
-    fonte não expõe o PL de anos anteriores na mesma chamada.
+    A aplicação calcula o indicador a partir dos dados brutos. O lucro TTM vem
+    do provedor (``netIncomeToCommon``) e o patrimônio, do balanço trimestral
+    mais recente (incluindo participação de não controladores). Se faltar um
+    dos dois, usa o último exercício anual sobre o patrimônio do mesmo balanço.
+    O ROE pronto do Yahoo só é usado como último recurso e é sinalizado como
+    metodologia do provedor.
     """
+    recent_equity = (
+        statements.patrimonio_recente
+        if statements and statements.patrimonio_recente is not None
+        else None
+    )
+    ttm_profit: float | None = None
+    if fundamentos and fundamentos.lucro_liquido is not None:
+        ttm_profit = fundamentos.lucro_liquido
+    elif statements is not None:
+        ttm_profit = statements.lucro_ttm
+
+    if (
+        ttm_profit is not None
+        and isfinite(ttm_profit)
+        and recent_equity is not None
+        and isfinite(recent_equity)
+        and recent_equity > 0
+    ):
+        roe = (ttm_profit / recent_equity) * 100.0
+        if isfinite(roe):
+            return roe, "ttm_pl_recente"
+
+    if statements and statements.lucros:
+        # Base anual consistente: lucro do exercício / PL do mesmo exercício.
+        equity = statements.patrimonio_liquido
+        latest = max(statements.lucros, key=lambda entry: entry.ano)
+        if (
+            equity is not None
+            and isfinite(equity)
+            and equity > 0
+            and isfinite(latest.lucro_liquido)
+            and latest.lucro_liquido > 0
+        ):
+            roe = (latest.lucro_liquido / equity) * 100.0
+            if isfinite(roe):
+                return roe, "anual_pl_recente"
+
     if fundamentos and fundamentos.roe is not None and isfinite(fundamentos.roe):
         return fundamentos.roe, "yahoo"
-    if (
-        statements
-        and statements.patrimonio_liquido is not None
-        and statements.patrimonio_liquido > 0
-        and statements.lucros
-    ):
-        latest = max(statements.lucros, key=lambda entry: entry.ano)
-        if isfinite(latest.lucro_liquido) and latest.lucro_liquido > 0:
-            return (latest.lucro_liquido / statements.patrimonio_liquido) * 100.0, "demonstrativo"
     return None, "indisponivel"
 
 
@@ -344,6 +376,11 @@ def calculate_indicators(
             roe_origem=roe_origem,
             p_vp_origem=p_vp_origem,
             lpa_origem=lpa_origem,
+            roe_data_base=(
+                statements.data_base
+                if statements is not None and roe_origem == "ttm_pl_recente"
+                else None
+            ),
         ),
         tuple(avisos),
     )
@@ -816,6 +853,7 @@ class BankScreeningService:
                 roe_origem=ind_raw.get("roe_origem", "indisponivel"),
                 p_vp_origem=ind_raw.get("p_vp_origem", "indisponivel"),
                 lpa_origem=ind_raw.get("lpa_origem", "indisponivel"),
+                roe_data_base=ind_raw.get("roe_data_base"),
             )
             parsed_items.append(
                 BankScreeningItem(

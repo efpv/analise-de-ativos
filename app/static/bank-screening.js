@@ -56,6 +56,19 @@ const SCORE_LABELS = {
   indisponivel: "Indisponível",
 };
 
+const ROE_ORIGIN_LABELS = {
+  ttm_pl_recente: "TTM / PL consolidado recente",
+  anual_pl_recente: "último exercício / PL",
+  yahoo: "metodologia do provedor",
+  demonstrativo: "demonstrativo",
+  indisponivel: "indisponível",
+};
+
+function formatRoeOrigin(origem, dataBase) {
+  const label = ROE_ORIGIN_LABELS[origem] || origem || "indisponível";
+  return dataBase ? `${label} · ${dataBase}` : label;
+}
+
 let pollTimer = null;
 let currentItems = [];
 let emptyText = "O ranking ainda não foi gerado.";
@@ -244,7 +257,11 @@ function drawRows() {
       cell(item.ticker, "ticker-cell"),
       companyCell(item),
       scoreCell(item),
-      indicatorCell(formatPercent(item.roe), item.status_roe, STATUS_LABELS[item.status_roe]),
+      indicatorCell(
+        formatPercent(item.roe),
+        item.status_roe,
+        `${STATUS_LABELS[item.status_roe]} · ${formatRoeOrigin(item.roe_origem, item.roe_data_base)}`,
+      ),
       indicatorCell(formatDecimal(item.p_vp), item.status_p_vp, STATUS_LABELS[item.status_p_vp]),
       indicatorCell(
         formatPercent(item.dy),

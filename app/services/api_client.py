@@ -176,6 +176,9 @@ class ApiClient:
         stock = yf.Ticker(f"{ticker}.SA")
         income_stmt = getattr(stock, "income_stmt", None)
         balance_sheet = getattr(stock, "balance_sheet", None)
+        quarterly_balance = getattr(stock, "quarterly_balance_sheet", None)
+        ttm_income = getattr(stock, "ttm_income_stmt", None)
+        quarterly_income = getattr(stock, "quarterly_income_stmt", None)
 
         profits_by_year: dict[int, float] = {}
         net_income_row = self._extract_statement_row(income_stmt, ("Net Income", "NetIncome"))
@@ -192,6 +195,11 @@ class ApiClient:
         shares = self._extract_latest_metric(
             balance_sheet, ("Ordinary Shares Number", "Share Issued")
         )
+        equity_recent, data_base = self._extract_latest_metric_with_date(
+            quarterly_balance,
+            ("Total Equity Gross Minority Interest", "Stockholders Equity", "Common Stock Equity"),
+        )
+        profit_ttm = self._ttm_profit(ttm_income, quarterly_income)
 
         profits = tuple(
             AnnualProfit(ano=year, lucro_liquido=profits_by_year[year])
@@ -202,6 +210,9 @@ class ApiClient:
             patrimonio_liquido=equity,
             acoes_emitidas=shares,
             fonte="Yahoo Finance",
+            lucro_ttm=profit_ttm,
+            patrimonio_recente=equity_recent,
+            data_base=data_base,
         )
 
     def get_company_statements(self, ticker: str) -> CompanyStatements | None:
@@ -242,6 +253,9 @@ class ApiClient:
         income_stmt = getattr(stock, "income_stmt", None)
         balance_sheet = getattr(stock, "balance_sheet", None)
         cashflow = getattr(stock, "cashflow", None)
+        quarterly_balance = getattr(stock, "quarterly_balance_sheet", None)
+        ttm_income = getattr(stock, "ttm_income_stmt", None)
+        quarterly_income = getattr(stock, "quarterly_income_stmt", None)
 
         series_by_field: dict[str, dict[int, float]] = {
             "receita": self._extract_year_map(income_stmt, ("Total Revenue", "Operating Revenue")),
@@ -275,7 +289,19 @@ class ApiClient:
             if any(value is not None for value in values.values()):
                 annuals.append(AnnualFinancials(ano=year, **values))
 
-        return CompanyStatements(anos=tuple(annuals), fonte="Yahoo Finance")
+        equity_recent, data_base = self._extract_latest_metric_with_date(
+            quarterly_balance,
+            ("Total Equity Gross Minority Interest", "Stockholders Equity", "Common Stock Equity"),
+        )
+        profit_ttm = self._ttm_profit(ttm_income, quarterly_income)
+
+        return CompanyStatements(
+            anos=tuple(annuals),
+            fonte="Yahoo Finance",
+            lucro_ttm=profit_ttm,
+            patrimonio_recente=equity_recent,
+            data_base=data_base,
+        )
 
     @classmethod
     def _extract_year_map(cls, frame, labels: tuple[str, ...]) -> dict[int, float]:
@@ -324,6 +350,73 @@ class ApiClient:
             return None
         sortable.sort(key=lambda item: (item[0], item[1]), reverse=True)
         return sortable[0][2]
+
+    @classmethod
+    def _extract_latest_metric_with_date(
+        cls, frame, labels: tuple[str, ...]
+    ) -> tuple[float | None, str | None]:
+        """Valor mais recente de uma linha e a data da coluna correspondente."""
+        row = cls._extract_statement_row(frame, labels)
+        if not row:
+            return None, None
+        candidates: list[tuple[str, float, str | None]] = []
+        for col, value in row:
+            amount = cls._finite_float(value)
+            if amount is None:
+                continue
+            candidates.append((cls._column_sort_key(col), amount, cls._column_date_iso(col)))
+        if not candidates:
+            return None, None
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        return candidates[0][1], candidates[0][2]
+
+    @classmethod
+    def _ttm_profit(cls, ttm_frame, quarterly_frame) -> float | None:
+        """Lucro dos últimos 12 meses, atribuível aos acionistas.
+
+        Prefere o demonstrativo TTM do provedor e, na ausência dele, soma os
+        quatro trimestres mais recentes disponíveis. Nunca mistura lucro total
+        com patrimônio de outra base.
+        """
+        if ttm_frame is not None:
+            value = cls._extract_latest_metric(
+                ttm_frame, ("Net Income Common Stockholders", "Net Income", "NetIncome")
+            )
+            if value is not None:
+                return value
+        row = cls._extract_statement_row(
+            quarterly_frame, ("Net Income Common Stockholders", "Net Income", "NetIncome")
+        )
+        if not row:
+            return None
+        entries: list[tuple[str, float]] = []
+        for col, value in row:
+            amount = cls._finite_float(value)
+            if amount is not None:
+                entries.append((cls._column_sort_key(col), amount))
+        if len(entries) < 4:
+            return None
+        entries.sort(key=lambda item: item[0], reverse=True)
+        return sum(amount for _, amount in entries[:4])
+
+    @staticmethod
+    def _column_sort_key(col: object) -> str:
+        return str(col).strip()
+
+    @staticmethod
+    def _column_date_iso(col: object) -> str | None:
+        if hasattr(col, "date"):
+            try:
+                return col.date().isoformat()
+            except (AttributeError, TypeError, ValueError):
+                pass
+        text = str(col).strip()
+        if len(text) >= 10:
+            try:
+                return date.fromisoformat(text[:10]).isoformat()
+            except ValueError:
+                return None
+        return None
 
     @staticmethod
     def _extract_year(col: object) -> int | None:

@@ -54,6 +54,7 @@ class CompanyScreeningItemResponse(BaseModel):
     motivos_exclusao: list[str]
     roe: float | None
     roe_origem: Origin
+    roe_data_base: str | None = None
     roic: float | None
     roic_origem: Origin
     cagr_lucros: float | None

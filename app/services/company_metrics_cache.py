@@ -13,7 +13,7 @@ from app.repositories.firestore_store import create_client
 
 logger = logging.getLogger(__name__)
 
-METRICS_CACHE_VERSION = 1
+METRICS_CACHE_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,9 @@ def _entry_from_dict(data: dict) -> CompanyMetricsEntry:
             anos=anos,
             fonte=stmt_raw.get("fonte", "Yahoo Finance"),
             avisos=tuple(stmt_raw.get("avisos", ())),
+            lucro_ttm=stmt_raw.get("lucro_ttm"),
+            patrimonio_recente=stmt_raw.get("patrimonio_recente"),
+            data_base=stmt_raw.get("data_base"),
         )
     return CompanyMetricsEntry(
         coletado_em=coletado_em,

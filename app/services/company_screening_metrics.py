@@ -335,20 +335,53 @@ def calculate_roe(
     fundamentos: Fundamentals | None,
     statements: CompanyStatements | None,
 ) -> tuple[float | None, Origin]:
-    if fundamentos and fundamentos.roe is not None and isfinite(fundamentos.roe):
-        return fundamentos.roe, "yahoo"
+    """ROE = 100 × (lucro líquido dos últimos 12 meses atribuível aos acionistas)
+    ÷ (patrimônio líquido total consolidado do balanço mais recente).
+
+    A aplicação calcula o indicador a partir dos dados brutos. O lucro TTM vem
+    do provedor (``netIncomeToCommon``) e o patrimônio, do balanço trimestral
+    mais recente (incluindo participação de não controladores). Se faltar um
+    dos dois, usa o último exercício anual sobre o patrimônio do mesmo balanço.
+    O ROE pronto do Yahoo só é usado como último recurso.
+    """
+    recent_equity = (
+        statements.patrimonio_recente
+        if statements and statements.patrimonio_recente is not None
+        else None
+    )
+    ttm_profit: float | None = None
+    if fundamentos and fundamentos.lucro_liquido is not None:
+        ttm_profit = fundamentos.lucro_liquido
+    elif statements is not None:
+        ttm_profit = statements.lucro_ttm
+
+    if (
+        ttm_profit is not None
+        and isfinite(ttm_profit)
+        and recent_equity is not None
+        and isfinite(recent_equity)
+        and recent_equity > 0
+    ):
+        roe = (ttm_profit / recent_equity) * 100.0
+        if isfinite(roe):
+            return roe, "ttm_pl_recente"
+
     for entry in _sorted_years(statements):
+        equity = entry.patrimonio_liquido
         if (
             entry.lucro_liquido is not None
             and isfinite(entry.lucro_liquido)
             and entry.lucro_liquido > 0
-            and entry.patrimonio_liquido is not None
-            and isfinite(entry.patrimonio_liquido)
-            and entry.patrimonio_liquido > 0
+            and equity is not None
+            and isfinite(equity)
+            and equity > 0
         ):
-            roe = (entry.lucro_liquido / entry.patrimonio_liquido) * 100.0
+            roe = (entry.lucro_liquido / equity) * 100.0
             if isfinite(roe):
-                return roe, "demonstrativo"
+                return roe, "anual_pl_recente"
+
+    if fundamentos and fundamentos.roe is not None and isfinite(fundamentos.roe):
+        return fundamentos.roe, "yahoo"
     return None, "indisponivel"
 
 
@@ -730,6 +763,11 @@ def calculate_company_indicators(
             p_vp_origem=p_vp_origem,
             dy_origem=dy_origem,
             valor_mercado_origem=valor_mercado_origem,
+            roe_data_base=(
+                statements.data_base
+                if statements is not None and roe_origem == "ttm_pl_recente"
+                else None
+            ),
             cagr_lucros_ano_inicial=cagr_l_ini,
             cagr_lucros_ano_final=cagr_l_fim,
             cagr_lucros_janela_anos=cagr_l_jan,

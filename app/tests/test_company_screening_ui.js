@@ -23,7 +23,8 @@ const sampleItems = [
     motivos: [],
     motivos_exclusao: [],
     roe: 22.0,
-    roe_origem: "yahoo",
+    roe_origem: "ttm_pl_recente",
+    roe_data_base: "2026-09-30",
     roic: 17.0,
     roic_origem: "demonstrativo",
     cagr_lucros: 16.0,
@@ -371,6 +372,13 @@ test("modal abre com detalhes, fecha e exportação envia formato e filtros", as
   const modal = elements.get("company-detail-modal");
   assert.equal(modal.open, true);
   assert.ok(modal.children.length > 0);
+  const modalTexts = [];
+  const collect = (node) => {
+    if (node.textContent) modalTexts.push(node.textContent);
+    (node.children || []).forEach(collect);
+  };
+  collect(modal);
+  assert.ok(modalTexts.some((text) => text.includes("TTM / PL consolidado recente · 2026-09-30")));
   modal.listeners.click({ target: modal });
   assert.equal(modal.open, false);
 

@@ -34,7 +34,7 @@ from app.services.ticker_service import TickerService
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_VERSION = 1
+SNAPSHOT_VERSION = 2
 DIVIDENDS_TTL = timedelta(days=30)
 PRICE_TTL = timedelta(days=1)
 STALE_SCAN = timedelta(minutes=10)
@@ -482,6 +482,7 @@ class CompanyScreeningService:
                 p_vp_origem=ind_raw.get("p_vp_origem", "indisponivel"),
                 dy_origem=ind_raw.get("dy_origem", "indisponivel"),
                 valor_mercado_origem=ind_raw.get("valor_mercado_origem", "indisponivel"),
+                roe_data_base=ind_raw.get("roe_data_base"),
                 cagr_lucros_ano_inicial=ind_raw.get("cagr_lucros_ano_inicial"),
                 cagr_lucros_ano_final=ind_raw.get("cagr_lucros_ano_final"),
                 cagr_lucros_janela_anos=ind_raw.get("cagr_lucros_janela_anos"),
