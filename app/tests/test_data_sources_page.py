@@ -5,26 +5,38 @@ from app.main import app
 client = TestClient(app)
 
 
-def test_pagina_como_funciona():
-    response = client.get("/como-funciona")
+def test_pagina_metodologia():
+    response = client.get("/metodologia")
     assert response.status_code == 200
-    assert "Como funciona e fontes dos dados" in response.text
+    assert "Metodologia de análise" in response.text
     for text in (
-        "O caminho de um número",
-        "Quais informações são coletadas",
+        "Critérios de avaliação",
+        "Fórmulas utilizadas",
         "Fontes dos dados",
-        "BRAPI",
+        "Limitações",
+        "ROE",
+        "P/VP",
+        "Dividend Yield",
+        "CAGR",
+        "Liquidez",
+        "Endividamento",
         "Yahoo Finance",
-        "COTAHIST",
-        "O que a aplicação não faz",
-        "Perguntas frequentes",
+        "Demonstrações financeiras públicas",
+        "RSS de notícias",
     ):
         assert text in response.text
-    assert 'href="/como-funciona" aria-current="page"' in response.text
+    assert 'href="/metodologia" aria-current="page"' in response.text
 
 
-def test_navegacao_das_paginas_inclui_como_funciona():
-    for path in ("/", "/cash-yield", "/gerarlista"):
+def test_alias_como_funciona_renderiza_metodologia():
+    response = client.get("/como-funciona")
+    assert response.status_code == 200
+    assert "Metodologia de análise" in response.text
+
+
+def test_navegacao_principal_usa_novo_menu():
+    for path in ("/", "/noticias", "/bancos", "/empresas", "/calculadora", "/cash-yield", "/gerarlista"):
         response = client.get(path)
         assert response.status_code == 200
-        assert 'href="/como-funciona"' in response.text
+        for href in ("/empresas", "/bancos", "/noticias", "/metodologia"):
+            assert f'href="{href}"' in response.text

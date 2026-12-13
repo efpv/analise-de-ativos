@@ -26,6 +26,8 @@ class CompanyFilters(BaseModel):
     margem_liquida_min: float | None = None
     divida_liquida_ebitda_max: float | None = None
     dy_min: float | None = None
+    cagr_min: float | None = None
+    cash_yield_min: float | None = None
     somente_aprovadas: bool = False
     incluir_reprovadas: bool = False
     ordenar_por: CompanySortField = "score"
@@ -94,6 +96,10 @@ class CompanyScreeningItemResponse(BaseModel):
     avisos: list[str]
     classes_ignoradas: list[str] = []
     volume_financeiro: float | None = None
+    preco_teto_bazin: float | None = None
+    margem_seguranca: float | None = None
+    cash_yield: float | None = None
+    status_valuation: Literal["barata", "justa", "cara", "indisponivel"] = "indisponivel"
 
 
 class CompanyBestScore(BaseModel):
