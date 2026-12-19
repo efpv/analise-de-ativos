@@ -1,264 +1,91 @@
-# Refatoração de Navegação e Posicionamento da Plataforma
+## User Story — Tela de Análise e Triagem de FIIs
 
-## Contexto
+**Título:** Filtrar e comparar FIIs de tijolo e papel por qualidade, desconto e risco
 
-A plataforma evoluiu de uma calculadora de preço justo baseada no Método Bazin para uma ferramenta mais completa de análise fundamentalista, contendo:
+**Como** investidor focado em renda e longo prazo,
 
-- Ranking de empresas
-- Ranking de bancos
-- Indicadores fundamentalistas
-- Score proprietário
-- Notícias
-- Análises individuais
-- Screening de ativos
+**Quero** filtrar e visualizar FIIs na tela de análise aplicando critérios de tijolo, tamanho, ocupação, alavancagem, desconto patrimonial, sustentabilidade de dividendos e qualidade de crédito (para fundos de papel),
 
-Atualmente existem itens no menu principal que podem estar diluindo a proposta de valor da plataforma:
-
-- Calculadora
-- Cash Yield
-
-O objetivo desta tarefa é simplificar a experiência do usuário e fortalecer o posicionamento da marca.
+**Para que** eu possa pré-selecionar candidatos alinhados à carteira e comparar exemplos de referência antes de emitir ordens.
 
 ---
 
-## Objetivo Principal
+## Critérios de Aceite
 
-Transformar a plataforma em um screener fundamentalista focado em análise de ativos.
+### 1. Filtros Gerais e Fundos de Tijolo
 
-A mensagem principal deve ser:
+* **Classe de ativo:** permitir filtrar por tipo de fundo (ex.: `Tijolo`, `Papel`, `Híbrido`) com destaque/preset para base de tijolo (galpões, shoppings, lajes corporativas).
 
-> Análise Ativos é uma plataforma de análise fundamentalista para investidores de longo prazo.
 
----
+* **Tamanho e liquidez:** permitir filtrar por patrimônio líquido mínimo (ex.: faixa na casa dos bilhões de R$) e liquidez média diária mínima.
 
-## Alterações de Branding
 
-### Cabeçalho
+* **Ocupação e diversificação:** permitir filtrar por taxa de vacância máxima (física/financeira) e número mínimo de inquilinos/ativos.
 
-Substituir:
 
-```text
-ANÁLISE DE DIVIDENDOS
-Preço Justo Bazin
-```
+* **Alavancagem (Dívida):** permitir filtrar por nível de alavancagem / dívida sobre PL (ex.: `Sem alavancagem`, `Baixa`, `Todos`).
 
-Por:
 
-```text
-ANÁLISE FUNDAMENTALISTA
-Análise Ativos
-```
+* **Preço vs. Patrimônio (P/VP):** permitir filtrar por `P/VP < 1,00` (cota abaixo do valor patrimonial) e ordenar por maior desconto.
 
-ou
 
-```text
-PLATAFORMA DE ANÁLISE
-Análise Ativos
-```
+* **Sustentabilidade da renda:** exibir indicador de cobertura do dividendo frente ao resultado recorrente de aluguéis (ex.: sinalizando quando o provento cabe no aluguel recebido vs. uso de reservas/ganho não recorrente).
 
-Priorizar a primeira opção.
 
----
 
-## Refatoração do Menu Principal
+### 2. Filtros Específicos para Fundos de Papel
 
-### Menu Atual
+* **Carteira *high grade*:** permitir filtrar/exibir percentual de CRIs com garantia real e emissores de maior porte/rating.
 
-```text
-Notícias
-Calculadora
-Cash-yield
-Bancos
-Empresas
-Como funciona
-```
 
-### Novo Menu
+* **Concentração por devedor:** permitir filtrar por exposição máxima do maior CRI/devedor na carteira (evitando peso excessivo).
 
-```text
-Empresas
-Bancos
-Notícias
-Metodologia
-```
+
+* **Safra / enquadramento tributário:** exibir/filtrar informação de estoque de CRIs antigos vs. emissões recentes (ex.: marcação de referência para títulos adquiridos até 2026 fora de eventual tributação de 5%, com aviso de revisão regulatória).
+
+
+
+### 3. Tabela Comparativa e Presets
+
+* Exibir tabela com colunas principais: `Ticker`, `Segmento`, `P/VP`, `Patrimônio Líquido`, `Liquidez Diária`, `Vacância`, `Alavancagem`, `Cobertura de Renda` e `Flag de Elegibilidade` (quantos filtros passou, ex.: `5/6`).
+
+
+* Suportar **preset de exemplo/benchmark** (ex.: `Tijolo com desconto — Ref. 2026` contemplando `BTLG11`, `HGLG11`, `XPML11`, `KNRI11`) com **aviso explícito de que se trata de exemplo ilustrativo e não recomendação de compra**.
+
+
+* Permitir limpar filtros, salvar combinação padrão e exibir a data/competência da última atualização dos dados.
+
+
 
 ---
 
-## Página de Metodologia
+## Regras de Borda e Dados (Edge Cases)
 
-Criar uma página única contendo:
+* **Dados ausentes ou defasados:** quando um FII não tiver métrica de alavancagem, vacância ou concentração de CRI no *snapshot*, exibir `N/D` e não descartá-lo silenciosamente sem indicar o motivo no tooltip.
+* **Divergência de fonte:** destacar quando `P/VP` ou patrimônio vierem de data-base diferente da competência do relatório gerencial.
 
-### Critérios de avaliação
 
-- Score proprietário
-- ROE
-- P/VP
-- Dividend Yield
-- CAGR
-- Liquidez
-- Endividamento
+* **Disclaimer obrigatório:** manter aviso visível de caráter informativo/educacional e não recomendação.
 
-### Fórmulas utilizadas
 
-Documentar:
-
-#### ROE
-
-Lucro Líquido TTM ÷ Patrimônio Líquido mais recente
-
-#### P/VP
-
-Preço atual ÷ Valor Patrimonial por Ação
-
-#### Dividend Yield
-
-Dividendos + JCP dos últimos 12 meses ÷ Preço atual
-
-#### CAGR
-
-Taxa composta de crescimento dos lucros
-
-### Fontes dos dados
-
-- Yahoo Finance
-- Demonstrações financeiras públicas
-- RSS de notícias
-
-### Limitações
-
-- Dados podem possuir atraso
-- Empresas podem revisar balanços
-- Indicadores não constituem recomendação de investimento
 
 ---
 
-## Refatoração da Calculadora
+## Sugestão de Campos no Modelo de Dados (`FiiAnalysisItem`)
 
-### Não excluir
+* `ticker`, `segment` (`galpoes` | `shoppings` | `lajes` | `hibrido` | `papel`)
 
-A calculadora deve permanecer no sistema.
 
-### Remover do menu principal
+* `p_vp`, `equity_brl`, `avg_daily_volume_brl`
 
-Transformar em ferramenta secundária.
 
-Nova localização sugerida:
+* `vacancy_pct`, `tenants_count`, `leverage_pct`
 
-```text
-Empresas > Ferramentas > Preço Justo
-```
 
-ou
+* `dividend_coverage_ratio` (provento / resultado recorrente de aluguel)
 
-```text
-Empresas > Valuation
-```
 
----
+* `paper_metrics`: `high_grade_pct`, `max_cri_exposure_pct`, `legacy_cri_cutoff_flag`
 
-## Refatoração do Cash Yield
 
-### Não excluir
-
-Manter a funcionalidade.
-
-### Remover página independente
-
-O conceito de Cash Yield deve ser incorporado ao screener principal.
-
----
-
-## Integração com Empresas
-
-Adicionar filtros:
-
-```text
-✓ Somente aprovadas
-✓ DY mínimo %
-✓ ROE mínimo %
-✓ P/VP máximo
-✓ CAGR mínimo
-✓ Cash Yield mínimo
-✓ Exibir preço teto Bazin
-```
-
----
-
-## Integração com Tabela de Empresas
-
-Adicionar colunas opcionais:
-
-```text
-Preço Teto
-Cash Yield
-Margem de Segurança
-```
-
-Permitir ocultar ou exibir.
-
----
-
-## Integração com Análise Individual
-
-Na página do ativo:
-
-### Nova seção
-
-```text
-Valuation
-```
-
-Exibir:
-
-Preço Atual
-
-Preço Teto Bazin
-
-Margem de Segurança
-
-Cash Yield
-
-Status:
-✅ Barata
-⚠️ Justa
-🔴 Cara
-```
-
----
-
-## Experiência Esperada
-
-Após a refatoração o usuário deve enxergar a plataforma como:
-
-- Screener fundamentalista
-- Plataforma de análise de empresas
-- Ferramenta de pesquisa de ativos
-
-E não apenas como:
-
-- Calculadora Bazin
-- Site de dividendos
-
----
-
-## Resultado Esperado
-
-✅ Navegação mais simples
-
-✅ Marca mais forte
-
-✅ Menos páginas redundantes
-
-✅ Maior foco em Empresas e Bancos
-
-✅ Melhor posicionamento para crescimento futuro
-
-✅ Cash Yield e Preço Justo incorporados como recursos complementares e não como produtos independentes
-
----
-
-## Critério de Sucesso
-
-Ao entrar no site, um novo usuário deve entender em menos de 10 segundos que:
-
-> A plataforma ajuda a encontrar empresas e bancos de qualidade através de análise fundamentalista, indicadores financeiros e valuation.
+* `as_of_date`, `source_notes`
