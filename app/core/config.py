@@ -36,6 +36,13 @@ class Settings:
     company_screening_metrics_ttl_hours: int = int(
         os.getenv("COMPANY_SCREENING_METRICS_TTL_HOURS", "24")
     )
+    fii_analysis_snapshot_path: str = os.getenv(
+        "FII_ANALYSIS_SNAPSHOT_PATH", "data/fiis_analysis_snapshot.json"
+    )
+    fii_analysis_history_path: str = os.getenv(
+        "FII_ANALYSIS_HISTORY_PATH", "data/fiis_analysis_history"
+    )
+    fii_analysis_ttl_hours: int = int(os.getenv("FII_ANALYSIS_TTL_HOURS", "24"))
 
 
 settings = Settings()
