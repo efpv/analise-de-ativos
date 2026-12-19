@@ -3,14 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f7fb">
+  <meta id="theme-color" name="theme-color" content="#f3f7fb">
+  <script src="/static/theme-init.js?v=1"></script>
   <title>Calculadora de Preço Justo | Análise Ativos</title>
-  <link rel="stylesheet" href="/static/styles.css?v=19">
+  <link rel="stylesheet" href="/static/styles.css?v=20">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
     <header class="topbar">
-      <a class="brand" href="/empresas" aria-label="Análise Ativos - início">
+      <a class="brand" href="/" aria-label="Análise Ativos - início">
         <span class="brand-mark" aria-hidden="true">A</span>
         <span>
           <span class="eyebrow">Análise fundamentalista</span>
@@ -21,6 +22,8 @@
         <a href="/empresas">Empresas</a>
         <a href="/bancos">Bancos</a>
         <a href="/fiis">FIIs</a>
+        <a href="/calculadora" aria-current="page">Calculadora</a>
+        <a href="/cash-yield">Cash-yield</a>
         <a href="/noticias">Notícias</a>
         <a href="/metodologia">Metodologia</a>
       </nav>
@@ -48,7 +51,7 @@
               <ul id="ticker-suggestions" class="ticker-suggestions" role="listbox" aria-label="Sugestões de ativos" hidden></ul>
             </div>
             <label class="rate-input" for="taxa">
-              <span>Retorno mínimo desejado (%) <span class="info" tabindex="0" title="Representa o retorno mínimo anual esperado pelo investidor através dos dividendos." aria-label="Representa o retorno mínimo anual esperado pelo investidor através dos dividendos.">i</span></span>
+              <span>Retorno mínimo desejado (%) <button class="info" type="button" data-tooltip="Representa o retorno mínimo anual esperado pelo investidor através dos dividendos." aria-label="Explicar retorno mínimo desejado" aria-expanded="false">i</button></span>
               <input id="taxa" name="taxa" type="number" value="6" min="0.1" max="100" step="0.1" required>
             </label>
             <button type="submit" id="submit-button">Calcular valuation</button>
@@ -91,19 +94,19 @@
 
         <div class="metrics-grid">
           <article class="metric-card">
-            <p><span aria-hidden="true">◉</span> Preço atual <span class="info" title="Último preço disponível retornado pela fonte consultada." aria-label="Último preço disponível retornado pela fonte consultada.">i</span></p>
+            <p><span aria-hidden="true">◉</span> Preço atual <button class="info" type="button" data-tooltip="Último preço disponível retornado pela fonte consultada." aria-label="Explicar preço atual" aria-expanded="false">i</button></p>
             <strong id="current-price"></strong>
           </article>
           <article class="metric-card highlight">
-            <p><span aria-hidden="true">◎</span> Preço justo Bazin <span class="info" title="Dividendos do período selecionado divididos pela taxa Bazin." aria-label="Dividendos do período selecionado divididos pela taxa Bazin.">i</span></p>
+            <p><span aria-hidden="true">◎</span> Preço justo Bazin <button class="info" type="button" data-tooltip="Dividendos do período selecionado divididos pela taxa Bazin." aria-label="Explicar preço justo Bazin" aria-expanded="false">i</button></p>
             <strong id="fair-price"></strong>
           </article>
           <article class="metric-card">
-            <p><span aria-hidden="true">↗</span> Margem de segurança <span class="info" title="Variação percentual entre o preço justo e o preço atual." aria-label="Variação percentual entre o preço justo e o preço atual.">i</span></p>
+            <p><span aria-hidden="true">↗</span> Margem de segurança <button class="info" type="button" data-tooltip="Variação percentual entre o preço justo e o preço atual." aria-label="Explicar margem de segurança" aria-expanded="false">i</button></p>
             <strong id="safety-margin"></strong>
           </article>
           <article class="metric-card">
-            <p><span aria-hidden="true">▥</span> Dividend Yield calculado <span class="info" title="Dividendos do último ano completo divididos pelo preço atual, independentemente do período selecionado." aria-label="Dividendos do último ano completo divididos pelo preço atual, independentemente do período selecionado.">i</span></p>
+            <p><span aria-hidden="true">▥</span> Dividend Yield calculado <button class="info" type="button" data-tooltip="Dividendos do último ano completo divididos pelo preço atual, independentemente do período selecionado." aria-label="Explicar dividend yield" aria-expanded="false">i</button></p>
             <strong id="dividend-yield"></strong>
           </article>
         </div>
@@ -256,6 +259,7 @@
   </main>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="/static/asset-search.js?v=1" defer></script>
+  <script src="/static/theme-toggle.js?v=1" defer></script>
   <script src="/static/app.js?v=17" defer></script>
 </body>
 </html>

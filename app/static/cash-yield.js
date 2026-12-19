@@ -278,16 +278,4 @@ if (modal) {
   });
 }
 
-const themeToggle = document.getElementById("theme-toggle");
-const savedTheme = localStorage.getItem("bazin-theme");
-const darkThemeEnabled = savedTheme !== "light";
-document.body.dataset.theme = darkThemeEnabled ? "dark" : "light";
-themeToggle.setAttribute("aria-label", darkThemeEnabled ? "Ativar tema claro" : "Ativar tema escuro");
-themeToggle.addEventListener("click", () => {
-  const dark = document.body.dataset.theme !== "dark";
-  document.body.dataset.theme = dark ? "dark" : "light";
-  localStorage.setItem("bazin-theme", dark ? "dark" : "light");
-  themeToggle.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
-});
-
 load();

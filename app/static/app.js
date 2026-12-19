@@ -478,20 +478,90 @@ comparisonForm.addEventListener("submit", async (event) => {
   }
 });
 
-const themeToggle = document.getElementById("theme-toggle");
-const savedTheme = localStorage.getItem("bazin-theme");
-const darkThemeEnabled = savedTheme !== "light";
-document.body.dataset.theme = darkThemeEnabled ? "dark" : "light";
-themeToggle.setAttribute("aria-label", darkThemeEnabled ? "Ativar tema claro" : "Ativar tema escuro");
-themeToggle.addEventListener("click", () => {
-  const dark = document.body.dataset.theme !== "dark";
-  document.body.dataset.theme = dark ? "dark" : "light";
-  localStorage.setItem("bazin-theme", dark ? "dark" : "light");
-  themeToggle.setAttribute("aria-label", dark ? "Ativar tema claro" : "Ativar tema escuro");
-  if (!results.hidden) {
-    const currentData = window.lastValuation;
-    if (currentData) renderCharts(currentData);
+const themeFallbackRoot = document.documentElement;
+if (themeFallbackRoot && (!themeFallbackRoot.dataset || !themeFallbackRoot.dataset.theme)) {
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem("bazin-theme");
+  } catch (error) {
+    savedTheme = null;
   }
+  const fallbackTheme = savedTheme === "light" ? "light" : "dark";
+  if (!themeFallbackRoot.dataset) themeFallbackRoot.dataset = {};
+  themeFallbackRoot.dataset.theme = fallbackTheme;
+  if (themeFallbackRoot.style) themeFallbackRoot.style.colorScheme = fallbackTheme;
+  if (document.body && document.body.dataset) document.body.dataset.theme = fallbackTheme;
+  if (typeof document.getElementById === "function") {
+    const fallbackThemeToggle = document.getElementById("theme-toggle");
+    if (fallbackThemeToggle) fallbackThemeToggle.setAttribute("aria-label", fallbackTheme === "dark" ? "Ativar tema claro" : "Ativar tema escuro");
+  }
+} else if (document.body && document.body.dataset && !document.body.dataset.theme) {
+  let savedTheme = null;
+  try {
+    savedTheme = localStorage.getItem("bazin-theme");
+  } catch (error) {
+    savedTheme = null;
+  }
+  const fallbackTheme = savedTheme === "light" ? "light" : "dark";
+  document.body.dataset.theme = fallbackTheme;
+  if (typeof document.getElementById === "function") {
+    const fallbackThemeToggle = document.getElementById("theme-toggle");
+    if (fallbackThemeToggle) fallbackThemeToggle.setAttribute("aria-label", fallbackTheme === "dark" ? "Ativar tema claro" : "Ativar tema escuro");
+  }
+}
+
+if (typeof document.getElementById === "function") {
+  const fallbackThemeToggle = document.getElementById("theme-toggle");
+  if (fallbackThemeToggle && (!fallbackThemeToggle.dataset || !fallbackThemeToggle.dataset.themeToggleInitialized)) {
+    fallbackThemeToggle.addEventListener("click", () => {
+      const nextTheme = document.body.dataset.theme === "dark" ? "light" : "dark";
+      document.body.dataset.theme = nextTheme;
+      if (themeFallbackRoot) {
+        themeFallbackRoot.dataset.theme = nextTheme;
+        if (themeFallbackRoot.style) themeFallbackRoot.style.colorScheme = nextTheme;
+      }
+      fallbackThemeToggle.setAttribute("aria-label", nextTheme === "dark" ? "Ativar tema claro" : "Ativar tema escuro");
+      try {
+        localStorage.setItem("bazin-theme", nextTheme);
+      } catch (error) {
+        // Theme still works for the current page when storage is unavailable.
+      }
+    });
+  }
+}
+
+if (typeof document.addEventListener === "function") {
+  document.addEventListener("themechange", () => {
+    if (!results.hidden) {
+      const currentData = window.lastValuation;
+      if (currentData) renderCharts(currentData);
+    }
+  });
+}
+
+document.querySelectorAll(".info").forEach((info) => {
+  const close = () => {
+    info.classList.remove("info-open");
+    info.setAttribute("aria-expanded", "false");
+  };
+  info.addEventListener("click", () => {
+    const open = !info.classList.contains("info-open");
+    document.querySelectorAll(".info").forEach((other) => {
+      other.classList.remove("info-open");
+      other.setAttribute("aria-expanded", "false");
+    });
+    if (open) {
+      info.classList.add("info-open");
+      info.setAttribute("aria-expanded", "true");
+    }
+  });
+  info.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      info.click();
+    }
+  });
+  info.addEventListener("blur", close);
 });
 
 if (!rankingSection.hidden) loadRanking();

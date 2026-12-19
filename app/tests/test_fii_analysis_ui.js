@@ -295,7 +295,7 @@ test("template e JS com ids, navegação, disclaimer e cache busting", () => {
   assert.match(template, /Análise e Triagem de FIIs/);
   assert.match(template, /não constitui recomendação de compra/i);
   assert.match(template, /styles\.css\?v=19/);
-  assert.match(template, /fii-analysis\.js\?v=1/);
+  assert.match(template, /fii-analysis\.js\?v=2/);
   assert.doesNotMatch(script, /innerHTML/);
 
   for (const file of readdirSync(templatesDir).filter((name) => name.endsWith(".html"))) {
@@ -435,4 +435,40 @@ test("salva, aplica, limpa e sobrescreve combinações sem usar innerHTML", asyn
   await flush();
   assert.equal(fetchCalls.at(-1).url, "/api/v1/fiis/analysis");
   assert.equal(elements.get("fii-pref-select").children.length, 3);
+});
+
+test("aplicar combinação salva sincroniza os filtros visíveis e remove valores antigos", async () => {
+  const preferences = [{
+    name: "Tijolo com desconto",
+    filters: {
+      segment: ["tijolo", "galpoes"],
+      min_equity_brl: 1000000000,
+      max_vacancy_pct: 10,
+      leverage: "baixa",
+      under_nav_only: true,
+    },
+  }];
+  const storage = new Map([["fii-analysis-preferences", JSON.stringify(preferences)]]);
+  const { elements, segmentCheckboxes, fetchCalls } = setup(defaultFetch, { storage });
+  await flush();
+
+  elements.get("fii-min-volume").value = "500000";
+  segmentCheckboxes.find((item) => item.value === "shoppings").checked = true;
+  elements.get("fii-leverage").value = "sem";
+  elements.get("fii-pref-select").value = "Tijolo com desconto";
+  elements.get("fii-pref-select").listeners.change();
+  await flush();
+
+  assert.equal(segmentCheckboxes.find((item) => item.value === "tijolo").checked, true);
+  assert.equal(segmentCheckboxes.find((item) => item.value === "galpoes").checked, true);
+  assert.equal(segmentCheckboxes.find((item) => item.value === "shoppings").checked, false);
+  assert.equal(elements.get("fii-min-equity").value, "1000000000");
+  assert.equal(elements.get("fii-min-volume").value, "");
+  assert.equal(elements.get("fii-max-vacancy").value, "10");
+  assert.equal(elements.get("fii-leverage").value, "baixa");
+  assert.equal(elements.get("fii-under-nav").checked, true);
+  assert.match(fetchCalls.at(-1).url, /segment=tijolo/);
+  assert.match(fetchCalls.at(-1).url, /segment=galpoes/);
+  assert.match(fetchCalls.at(-1).url, /min_equity_brl=1000000000/);
+  assert.doesNotMatch(fetchCalls.at(-1).url, /min_avg_daily_volume_brl/);
 });

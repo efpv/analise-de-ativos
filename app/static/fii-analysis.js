@@ -391,7 +391,7 @@ function queryToObject(query) {
   return result;
 }
 
-function clearActiveFilters() {
+function resetFilterControls() {
   const checkboxes = typeof document.querySelectorAll === "function"
     ? document.querySelectorAll('input[name="segment"]')
     : [];
@@ -403,12 +403,23 @@ function clearActiveFilters() {
     const element = getElementById(id);
     if (element) element.value = "";
   }
-  for (const id of ["fii-leverage", "fii-legacy-cri", "fii-preset"]) {
+  for (const [id, value] of [
+    ["fii-leverage", "todos"],
+    ["fii-legacy-cri", "todos"],
+    ["fii-preset", ""],
+  ]) {
     const element = getElementById(id);
-    if (element) element.selectedIndex = 0;
+    if (element) {
+      element.selectedIndex = 0;
+      element.value = value;
+    }
   }
   const underNav = getElementById("fii-under-nav");
   if (underNav) underNav.checked = false;
+}
+
+function clearActiveFilters() {
+  resetFilterControls();
   if (prefSelect) prefSelect.selectedIndex = 0;
 }
 
@@ -450,16 +461,38 @@ function applyPreference() {
   const selected = readPreferences().find((entry) => entry.name === prefSelect.value);
   if (!selected) return;
   const filters = selected.filters || {};
-  const params = [];
-  for (const [key, value] of Object.entries(filters)) {
-    if (key === "preset" || value === null || value === undefined || value === false) continue;
-    if (Array.isArray(value)) {
-      for (const entry of value) params.push(`segment=${encodeURIComponent(entry)}`);
-    } else {
-      params.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+  resetFilterControls();
+
+  const checkboxes = typeof document.querySelectorAll === "function"
+    ? document.querySelectorAll('input[name="segment"]')
+    : [];
+  const segments = Array.isArray(filters.segment) ? filters.segment : [];
+  for (const checkbox of checkboxes) checkbox.checked = segments.includes(checkbox.value);
+
+  const inputIds = {
+    min_equity_brl: "fii-min-equity",
+    min_avg_daily_volume_brl: "fii-min-volume",
+    max_vacancy_pct: "fii-max-vacancy",
+    min_tenants_count: "fii-min-tenants",
+    min_dividend_coverage_ratio: "fii-min-coverage",
+    min_high_grade_pct: "fii-min-high-grade",
+    max_cri_exposure_pct: "fii-max-cri",
+  };
+  for (const [key, id] of Object.entries(inputIds)) {
+    const element = getElementById(id);
+    if (element && filters[key] !== null && filters[key] !== undefined) {
+      element.value = String(filters[key]);
     }
   }
-  loadAnalysis(params.join("&"));
+
+  for (const [key, id] of [["leverage", "fii-leverage"], ["legacy_cri", "fii-legacy-cri"]]) {
+    const element = getElementById(id);
+    if (element && typeof filters[key] === "string") element.value = filters[key];
+  }
+  const underNav = getElementById("fii-under-nav");
+  if (underNav) underNav.checked = filters.under_nav_only === true;
+
+  applyFilters();
 }
 
 if (filtersForm && applyButton) filtersForm.addEventListener("submit", (event) => {
@@ -497,13 +530,6 @@ for (const button of sortButtons) {
     renderRows();
   });
 }
-
-if (themeToggle) themeToggle.addEventListener("click", () => {
-  const root = document.body;
-  const next = root.dataset.theme === "dark" ? "light" : "dark";
-  root.dataset.theme = next;
-  themeToggle.setAttribute("aria-label", next === "dark" ? "Ativar tema claro" : "Ativar tema escuro");
-});
 
 refreshPreferenceSelect();
 loadAnalysis("");
