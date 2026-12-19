@@ -10,6 +10,7 @@ const pvpInput = document.getElementById("bank-pvp-max");
 const dyInput = document.getElementById("bank-dy-min");
 const cagrInput = document.getElementById("bank-cagr-min");
 const scoreInput = document.getElementById("bank-score-min");
+const detailModal = document.getElementById("bank-detail-modal");
 
 const highlightCards = {
   melhor_roe: {
@@ -80,6 +81,23 @@ function cell(text, className) {
   element.textContent = text;
   if (className) element.className = className;
   return element;
+}
+
+function investidor10Link(ticker) {
+  const link = document.createElement("a");
+  link.href = `https://investidor10.com.br/acoes/${encodeURIComponent(String(ticker).trim().toLowerCase())}/`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "ticker-link";
+  link.textContent = ticker;
+  link.title = `Abrir ${ticker} no Investidor10`;
+  return link;
+}
+
+function tickerCell(ticker) {
+  const td = cell("", "ticker-cell");
+  td.appendChild(investidor10Link(ticker));
+  return td;
 }
 
 function formatPercent(value) {
@@ -156,7 +174,11 @@ function renderHighlights(destaques) {
 
     if (item) {
       valueEl.textContent = `${config.label}: ${formatHighlightValue(item.valor, item.unidade)}`;
-      subEl.textContent = `${item.empresa} (${item.ticker})`;
+      const companyName = document.createElement("span");
+      companyName.textContent = `${item.empresa} (`;
+      const closingParen = document.createElement("span");
+      closingParen.textContent = ")";
+      subEl.append(companyName, investidor10Link(item.ticker), closingParen);
     } else {
       valueEl.textContent = "—";
       subEl.textContent = "Sem dados no filtro atual";
@@ -224,6 +246,80 @@ function lpaCell(item) {
   return td;
 }
 
+function closeDetailModal() {
+  if (!detailModal) return;
+  if (typeof detailModal.close === "function") {
+    detailModal.close();
+  } else {
+    detailModal.open = false;
+  }
+}
+
+function openDetailModal(item) {
+  if (!detailModal) return;
+  const panel = document.createElement("article");
+  panel.className = "panel analysis-modal-panel";
+
+  const header = document.createElement("div");
+  header.className = "analysis-modal-header";
+  const title = document.createElement("h3");
+  title.id = "bank-detail-title";
+  const bankName = document.createElement("span");
+  bankName.textContent = ` — ${item.empresa}`;
+  title.append(investidor10Link(item.ticker), bankName);
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "secondary-button analysis-modal-close";
+  closeButton.textContent = "Fechar";
+  closeButton.addEventListener("click", closeDetailModal);
+  header.append(title, closeButton);
+
+  const section = document.createElement("section");
+  section.className = "analysis-section";
+  const list = document.createElement("dl");
+  list.className = "data-list";
+  const pairs = [
+    ["Score", item.score === null || item.score === undefined ? "—" : `${scoreFormat.format(item.score)} · ${SCORE_LABELS[item.classificacao] || item.classificacao}`],
+    ["ROE", formatPercent(item.roe)],
+    ["P/VP", formatDecimal(item.p_vp)],
+    ["Dividend Yield", formatPercent(item.dy)],
+    ["CAGR de lucros", formatPercent(item.cagr_lucros)],
+    ["LPA", formatDecimal(item.lpa)],
+  ];
+  for (const [label, value] of pairs) {
+    const row = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    row.append(dt, dd);
+    list.appendChild(row);
+  }
+  section.appendChild(list);
+  panel.append(header, section);
+  detailModal.replaceChildren(panel);
+  if (typeof detailModal.showModal === "function") {
+    detailModal.showModal();
+  } else {
+    detailModal.open = true;
+  }
+}
+
+function detailActionCell(item) {
+  const td = cell("", "table-actions-cell");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary-button table-action bank-detail-trigger";
+  button.textContent = "Detalhes";
+  button.setAttribute("aria-label", `Ver detalhes de ${item.ticker}`);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openDetailModal(item);
+  });
+  td.appendChild(button);
+  return td;
+}
+
 function drawRows() {
   if (!body) return;
   const items = sortedItems();
@@ -238,7 +334,7 @@ function drawRows() {
   if (!items.length) {
     const row = document.createElement("tr");
     const empty = cell(emptyText, "empty-state");
-    empty.colSpan = 9;
+    empty.colSpan = 10;
     row.appendChild(empty);
     body.appendChild(row);
     return;
@@ -254,7 +350,7 @@ function drawRows() {
 
     row.append(
       cell(String(item.posicao)),
-      cell(item.ticker, "ticker-cell"),
+      tickerCell(item.ticker),
       companyCell(item),
       scoreCell(item),
       indicatorCell(
@@ -270,6 +366,7 @@ function drawRows() {
       ),
       cagrCell(item),
       lpaCell(item),
+      detailActionCell(item),
     );
     body.appendChild(row);
   });

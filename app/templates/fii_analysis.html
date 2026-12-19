@@ -6,7 +6,7 @@
   <meta id="theme-color" name="theme-color" content="#f3f7fb">
   <script src="/static/theme-init.js?v=1"></script>
   <title>Análise e Triagem de FIIs | Análise Ativos</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20">
+  <link rel="stylesheet" href="/static/styles.css?v=21">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -153,13 +153,16 @@
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="max_cri_exposure_pct">Maior CRI/Devedor</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="legacy_cri_cutoff_flag">Safra/Regime Tributário</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="eligibility_flag">Flag de Elegibilidade</button></th>
+              <th scope="col" class="table-actions-header">Detalhes</th>
             </tr>
           </thead>
           <tbody id="fii-analysis-body">
-            <tr><td colspan="12" class="empty-state">O snapshot de FIIs ainda não foi gerado.</td></tr>
+            <tr><td colspan="13" class="empty-state">O snapshot de FIIs ainda não foi gerado.</td></tr>
           </tbody>
         </table>
       </div>
+
+      <dialog id="fii-detail-modal" class="fii-modal analysis-modal" aria-labelledby="fii-detail-title"></dialog>
 
       <article class="panel interpretation">
         <h3>Critérios, fontes e limitações</h3>
@@ -176,6 +179,6 @@
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Não constitui recomendação de compra ou venda, não emite ordens e não prevê renda futura. Consulte os relatórios oficiais dos fundos antes de decidir.</footer>
   </main>
   <script src="/static/theme-toggle.js?v=1" defer></script>
-  <script src="/static/fii-analysis.js?v=2" defer></script>
+  <script src="/static/fii-analysis.js?v=4" defer></script>
 </body>
 </html>

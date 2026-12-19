@@ -30,10 +30,16 @@ let dividendChart;
 let comparisonRequestId = 0;
 let rankingItems = null;
 
-function setComparisonTickerButtonsDisabled(disabled) {
-  document.querySelectorAll(".comparison-ticker").forEach((button) => {
-    button.disabled = disabled;
-  });
+function investidor10Link(ticker, assetType = "acoes") {
+  const link = document.createElement("a");
+  const slug = encodeURIComponent(String(ticker).trim().toLowerCase());
+  link.href = `https://investidor10.com.br/${assetType}/${slug}/`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "ticker-link";
+  link.textContent = ticker;
+  link.title = `Abrir ${ticker} no Investidor10`;
+  return link;
 }
 
 function setText(id, value) {
@@ -213,7 +219,6 @@ form.addEventListener("submit", async (event) => {
   document.getElementById("taxa").disabled = true;
   document.getElementById("periodo").disabled = true;
   document.querySelectorAll(".rate-suggestion").forEach((button) => { button.disabled = true; });
-  setComparisonTickerButtonsDisabled(true);
   submitButton.textContent = "Consultando...";
   message.textContent = "";
   results.hidden = true;
@@ -224,7 +229,10 @@ form.addEventListener("submit", async (event) => {
       `/api/v1/valuation/${encodeURIComponent(ticker)}?taxa=${encodeURIComponent(rate)}&periodo=${encodeURIComponent(period)}`
     );
     setText("company-name", data.empresa);
-    setText("ticker-name", data.ticker);
+    const tickerName = document.getElementById("ticker-name");
+    tickerName.textContent = data.ticker;
+    tickerName.href = investidor10Link(data.ticker).href;
+    tickerName.title = `Abrir ${data.ticker} no Investidor10`;
     setText("current-price", currency.format(data.preco_atual));
     setText("fair-price", currency.format(data.preco_justo));
     setText("safety-margin", formattedMargin(data.margem_seguranca));
@@ -293,7 +301,6 @@ form.addEventListener("submit", async (event) => {
     document.getElementById("taxa").disabled = false;
     document.getElementById("periodo").disabled = false;
     document.querySelectorAll(".rate-suggestion").forEach((button) => { button.disabled = false; });
-    setComparisonTickerButtonsDisabled(false);
     submitButton.textContent = "Calcular valuation";
   }
 });
@@ -321,8 +328,12 @@ function renderRanking(items) {
     ];
     values.forEach((value, index) => {
       const cell = document.createElement("td");
-      cell.textContent = value;
-      if (index === 0) cell.className = "ticker-cell";
+      if (index === 0) {
+        cell.className = "ticker-cell";
+        cell.appendChild(investidor10Link(value));
+      } else {
+        cell.textContent = value;
+      }
       row.appendChild(cell);
     });
     const classification = document.createElement("td");
@@ -401,18 +412,10 @@ function renderComparison(items) {
       header.textContent = "—";
       return;
     }
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "comparison-ticker";
-    button.textContent = item.ticker;
-    button.setAttribute("aria-label", `Analisar ${item.ticker}`);
-    button.disabled = submitButton.disabled;
-    button.addEventListener("click", () => {
-      document.getElementById("ticker").value = item.ticker;
-      document.getElementById("calculadora").scrollIntoView();
-      form.requestSubmit();
-    });
-    header.replaceChildren(button);
+    const link = investidor10Link(item.ticker);
+    link.className = "comparison-ticker";
+    link.setAttribute("aria-label", `Abrir ${item.ticker} no Investidor10`);
+    header.replaceChildren(link);
   });
   comparisonBody.replaceChildren();
   if (!items.length) {

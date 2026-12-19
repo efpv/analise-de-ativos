@@ -48,13 +48,13 @@ function setupRanking(savedTheme = null) {
     select.value = order;
     select.listeners.change({ target: select });
   };
-  const tickers = () => get("ranking-body").children.map((row) => row.children[0].textContent);
+  const tickers = () => get("ranking-body").children.map((row) => row.children[0].children[0].textContent);
   const resolveRequest = async (items) => {
     pending.shift()({ ok: true, json: async () => ({ itens: items, avisos: [] }) });
     await new Promise((resolve) => setImmediate(resolve));
   };
   return { get, requests, changeOrder, tickers, resolveRequest, renderCalculation: context.renderCalculation,
-    body: context.document.body, savedTheme: () => savedTheme };
+    renderComparison: context.renderComparison, body: context.document.body, savedTheme: () => savedTheme };
 }
 
 test("o seletor oferece 3 anos como padrão sem a opção de 12 meses", () => {
@@ -117,6 +117,9 @@ test("apresenta valores com duas casas e a taxa em percentual na memória", asyn
     status: "Barata", preco_atual: 10.1234, preco_justo: 11.5678, avisos: [],
   }]);
   const cells = ui.get("ranking-body").children[0].children;
+  assert.equal(cells[0].children[0].href, "https://investidor10.com.br/acoes/aaa3/");
+  assert.equal(cells[0].children[0].target, "_blank");
+  assert.equal(cells[0].children[0].rel, "noopener noreferrer");
   assert.equal(cells[3].textContent, "+12,35%");
   assert.equal(cells[4].textContent, "7,89%");
 
@@ -137,4 +140,22 @@ test("apresenta valores com duas casas e a taxa em percentual na memória", asyn
   assert.ok(lines.includes("Dividend Yield (2025) = (0,12 / 1,23) × 100 = 10,00%"));
   ui.renderCalculation({ ...data, taxa_bazin: 0.001 });
   assert.ok(ui.get("calculation").children.some((row) => row.textContent === "Preço Justo = 0,12 / (0,10 / 100)"));
+});
+
+test("ticker no cabeçalho de comparação abre o ativo no Investidor10 em nova aba", () => {
+  const ui = setupRanking();
+  ui.renderComparison([{
+    ticker: "PETR4",
+    preco_atual: 10,
+    preco_justo: 12,
+    dividend_yield: 5,
+    margem_seguranca: 20,
+    status: "Barata",
+  }]);
+
+  const link = ui.get("compare-header-0").children[0];
+  assert.equal(link.textContent, "PETR4");
+  assert.equal(link.href, "https://investidor10.com.br/acoes/petr4/");
+  assert.equal(link.target, "_blank");
+  assert.equal(link.rel, "noopener noreferrer");
 });

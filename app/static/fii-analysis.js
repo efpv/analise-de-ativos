@@ -3,6 +3,7 @@ const statusText = document.getElementById("fii-status");
 const messageText = document.getElementById("fii-message");
 const presetNotice = document.getElementById("fii-preset-notice");
 const body = document.getElementById("fii-analysis-body");
+const detailModal = document.getElementById("fii-detail-modal");
 const filtersForm = document.getElementById("fii-filters");
 const applyButton = document.getElementById("fii-apply");
 const clearButton = document.getElementById("fii-clear");
@@ -59,6 +60,17 @@ function cell(text, className, title) {
   if (className) element.className = className;
   if (title) element.setAttribute("title", title);
   return element;
+}
+
+function investidor10Link(ticker) {
+  const link = document.createElement("a");
+  link.href = `https://investidor10.com.br/fiis/${encodeURIComponent(String(ticker).trim().toLowerCase())}/`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "ticker-link";
+  link.textContent = ticker;
+  link.title = `Abrir ${ticker} no Investidor10`;
+  return link;
 }
 
 function formatPercent(value) {
@@ -160,6 +172,78 @@ function sortedItems() {
   });
 }
 
+function closeDetailModal() {
+  if (!detailModal) return;
+  if (typeof detailModal.close === "function") detailModal.close();
+  else detailModal.open = false;
+}
+
+function openDetailModal(item) {
+  if (!detailModal) return;
+  const panel = document.createElement("article");
+  panel.className = "panel analysis-modal-panel";
+
+  const header = document.createElement("div");
+  header.className = "analysis-modal-header";
+  const title = document.createElement("h3");
+  title.id = "fii-detail-title";
+  const segmentName = document.createElement("span");
+  segmentName.textContent = ` — ${SEGMENT_LABELS[item.segment] || item.segment}`;
+  title.append(investidor10Link(item.ticker), segmentName);
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "secondary-button analysis-modal-close";
+  closeButton.textContent = "Fechar";
+  closeButton.addEventListener("click", closeDetailModal);
+  header.append(title, closeButton);
+
+  const section = document.createElement("section");
+  section.className = "analysis-section";
+  const list = document.createElement("dl");
+  list.className = "data-list";
+  const paper = item.paper_metrics || {};
+  const pairs = [
+    ["P/VP", formatDecimal(item.p_vp)],
+    ["Patrimônio líquido", formatMoney(item.equity_brl)],
+    ["Liquidez diária", formatMoney(item.avg_daily_volume_brl)],
+    ["Vacância", formatPercent(item.vacancy_pct)],
+    ["Alavancagem", formatPercent(item.leverage_pct)],
+    ["Cobertura de renda", formatCoverage(item.dividend_coverage_ratio)],
+    ["High grade", formatPercent(paper.high_grade_pct)],
+    ["Maior CRI/devedor", formatPercent(paper.max_cri_exposure_pct)],
+    ["Elegibilidade", item.eligibility_flag || "N/D"],
+  ];
+  for (const [label, value] of pairs) {
+    const row = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    row.append(dt, dd);
+    list.appendChild(row);
+  }
+  section.appendChild(list);
+  panel.append(header, section);
+  detailModal.replaceChildren(panel);
+  if (typeof detailModal.showModal === "function") detailModal.showModal();
+  else detailModal.open = true;
+}
+
+function detailActionCell(item) {
+  const td = cell("", "table-actions-cell");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "secondary-button table-action fii-detail-trigger";
+  button.textContent = "Detalhes";
+  button.setAttribute("aria-label", `Ver detalhes de ${item.ticker}`);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openDetailModal(item);
+  });
+  td.appendChild(button);
+  return td;
+}
+
 function renderRows() {
   if (!body) return;
   body.replaceChildren();
@@ -169,7 +253,7 @@ function renderRows() {
     const empty = cell(
       lastQuery ? "Nenhum FII atende aos filtros selecionados." : "O snapshot de FIIs ainda não foi gerado.",
     );
-    empty.colSpan = 12;
+    empty.colSpan = 13;
     row.appendChild(empty);
     body.appendChild(row);
     return;
@@ -178,7 +262,9 @@ function renderRows() {
     const row = document.createElement("tr");
     if (item.preset_reference) row.className = "fii-reference-row";
 
-    const tickerCell = cell(item.ticker, "ticker-badge", tooltipFor(item, "p_vp"));
+    const tickerCell = cell("", "ticker-badge", tooltipFor(item, "p_vp"));
+    tickerCell.textContent = "";
+    tickerCell.appendChild(investidor10Link(item.ticker));
     row.appendChild(tickerCell);
     row.appendChild(cell(
       SEGMENT_LABELS[item.segment] || item.segment,
@@ -213,6 +299,7 @@ function renderRows() {
     const flagCell = document.createElement("td");
     flagCell.appendChild(buildEligibility(item));
     row.appendChild(flagCell);
+    row.appendChild(detailActionCell(item));
     body.appendChild(row);
   }
 }

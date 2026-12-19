@@ -37,6 +37,12 @@ function sortedItems() {
 
 function tickerCell(ticker) {
   const element = cell("", "ticker-cell");
+  const link = tickerLink(ticker);
+  element.appendChild(link);
+  return element;
+}
+
+function tickerLink(ticker) {
   const link = document.createElement("a");
   link.href = `https://investidor10.com.br/acoes/${encodeURIComponent(ticker.toLowerCase())}/`;
   link.target = "_blank";
@@ -44,8 +50,7 @@ function tickerCell(ticker) {
   link.className = "ticker-link";
   link.textContent = ticker;
   link.title = `Abrir ${ticker} no Investidor10`;
-  element.appendChild(link);
-  return element;
+  return link;
 }
 
 function badge(status) {
@@ -114,7 +119,9 @@ function money(value) {
 function renderAnalysis(data) {
   const price = data.preco_teto;
   const margin = (value) => (value === null ? "" : ` (margem ${decimal.format(value)}%)`);
-  modalTitle.replaceChildren(`${data.ticker} — ${data.empresa} (${data.perfil}) `, badge(data.veredito));
+  const description = document.createElement("span");
+  description.textContent = ` — ${data.empresa} (${data.perfil}) `;
+  modalTitle.replaceChildren(tickerLink(data.ticker), description, badge(data.veredito));
   modalContent.replaceChildren(
     section("Resumo executivo / Veredito Bazin", [paragraph(data.resumo), list(data.criterios_principais)]),
     section("Preço-teto e dividendos", [

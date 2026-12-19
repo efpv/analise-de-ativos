@@ -170,6 +170,7 @@ function setup(fetchImpl) {
     "bank-highlight-pvp",
     "bank-highlight-dy",
     "bank-highlight-cagr",
+    "bank-detail-modal",
     "theme-toggle",
   ]) {
     elements.set(id, element());
@@ -234,6 +235,7 @@ test("ids obrigatórios presentes no template e sem innerHTML no JS", () => {
     "bank-highlight-pvp",
     "bank-highlight-dy",
     "bank-highlight-cagr",
+    "bank-detail-modal",
     "theme-toggle",
   ]) {
     assert.ok(template.includes(`id="${id}"`), `ID ausente no template: ${id}`);
@@ -241,7 +243,7 @@ test("ids obrigatórios presentes no template e sem innerHTML no JS", () => {
   assert.doesNotMatch(script, /innerHTML/);
 });
 
-test("renderiza 9 colunas em pt-BR, cores por status, linha aprovada e destaques", async () => {
+test("renderiza 10 colunas em pt-BR, cores por status, linha aprovada e detalhes", async () => {
   const { elements } = setup(() => Promise.resolve({ ok: true, json: async () => payload(sampleItems) }));
   await flush();
   await flush();
@@ -251,9 +253,13 @@ test("renderiza 9 colunas em pt-BR, cores por status, linha aprovada e destaques
 
   const row1 = body.children[0];
   assert.equal(row1.className, "row-aprovado");
-  assert.equal(row1.children.length, 9);
+  assert.equal(row1.children.length, 10);
   assert.equal(row1.children[0].textContent, "1");
-  assert.equal(row1.children[1].textContent, "BBAS3");
+  const tickerLink = row1.children[1].children[0];
+  assert.equal(tickerLink.textContent, "BBAS3");
+  assert.equal(tickerLink.href, "https://investidor10.com.br/acoes/bbas3/");
+  assert.equal(tickerLink.target, "_blank");
+  assert.equal(tickerLink.rel, "noopener noreferrer");
   assert.equal(row1.children[2].children[0].textContent, "Banco do Brasil S.A.");
   assert.equal(row1.children[2].children[1].textContent, "Aprovado");
   assert.match(row1.children[3].children[0].textContent, /90,0/);
@@ -265,6 +271,10 @@ test("renderiza 9 colunas em pt-BR, cores por status, linha aprovada e destaques
   assert.equal(row1.children[6].textContent, "8,4%");
   assert.match(row1.children[7].textContent, /15,2%/);
   assert.equal(row1.children[8].textContent, "9,48");
+  assert.equal(row1.children[9].children[0].textContent, "Detalhes");
+  row1.children[9].children[0].listeners.click({ stopPropagation() {} });
+  const detailTitle = elements.get("bank-detail-modal").children[0].children[0].children[0];
+  assert.equal(detailTitle.children[0].href, "https://investidor10.com.br/acoes/bbas3/");
 
   const row2 = body.children[1];
   assert.equal(row2.children[7].textContent, "—");
@@ -273,17 +283,17 @@ test("renderiza 9 colunas em pt-BR, cores por status, linha aprovada e destaques
 
   const highlightRoe = elements.get("bank-highlight-roe");
   assert.match(highlightRoe.children[1].textContent, /21,4%/);
-  assert.match(highlightRoe.children[2].textContent, /ITUB4/);
+  assert.equal(highlightRoe.children[2].children[1].textContent, "ITUB4");
 });
 
-test("estado vazio ocupa as nove colunas da tabela e limpa destaques", async () => {
+test("estado vazio ocupa as dez colunas da tabela e limpa destaques", async () => {
   const { elements } = setup(() => Promise.resolve({ ok: true, json: async () => payload([], "vazio") }));
   await flush();
   await flush();
 
   const body = elements.get("bank-screening-body");
   assert.equal(body.children[0].children.length, 1);
-  assert.equal(body.children[0].children[0].colSpan, 9);
+  assert.equal(body.children[0].children[0].colSpan, 10);
   assert.equal(elements.get("bank-highlight-roe").children[1].textContent, "—");
 });
 
@@ -322,10 +332,10 @@ test("ordenação alterna asc/desc mantendo posicao original", async () => {
   const roeBtn = sortButtons.find((b) => b.dataset.sort === "roe");
   roeBtn.listeners.click();
   let rows = elements.get("bank-screening-body").children;
-  assert.equal(rows[0].children[1].textContent, "BBAS3");
+  assert.equal(rows[0].children[1].children[0].textContent, "BBAS3");
 
   roeBtn.listeners.click();
   rows = elements.get("bank-screening-body").children;
-  assert.equal(rows[0].children[1].textContent, "ITUB4");
+  assert.equal(rows[0].children[1].children[0].textContent, "ITUB4");
   assert.equal(rows[0].children[0].textContent, "2");
 });

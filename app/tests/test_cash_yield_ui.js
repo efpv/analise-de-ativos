@@ -82,6 +82,11 @@ test("linha da tabela mostra preço atual e preço teto em colunas separadas", a
 
   const cells = body.children[0].children;
   assert.equal(cells.length, 9);
+  const tickerLink = cells[0].children[0];
+  assert.equal(tickerLink.textContent, item.ticker);
+  assert.equal(tickerLink.href, `https://investidor10.com.br/acoes/${item.ticker.toLowerCase()}/`);
+  assert.equal(tickerLink.target, "_blank");
+  assert.equal(tickerLink.rel, "noopener noreferrer");
   assert.match(cells[2].textContent, /10,00/);
   assert.match(cells[3].textContent, /13,33/);
   assert.match(cells[4].textContent, /9,00%/);
