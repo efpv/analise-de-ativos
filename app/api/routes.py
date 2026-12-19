@@ -39,6 +39,20 @@ from app.schemas.company_screening import (
     CompanySummary,
     SortDirection,
 )
+from app.schemas.fii_analysis import (
+    FiiAnalysisItemResponse,
+    FiiAnalysisResponse,
+    FiiFilters,
+    FiiLegacyFilter,
+    FiiLeverageFilter,
+    FiiMetricResponse,
+    FiiPreferencesRequest,
+    FiiPreferencesResponse,
+    FiiPreset,
+    FiiPresetsResponse,
+    FiiSegmentFilter,
+    FiiSourceHealthResponse,
+)
 from app.schemas.market import MarketDataResponse
 from app.schemas.valuation import (
     ComparisonResponse,
@@ -64,6 +78,14 @@ from app.services.company_screening_metrics import (
     rank_items as rank_company_items,
 )
 from app.services.company_screening_service import CompanyScreeningService
+from app.services.fii_analysis_service import (
+    DISCLAIMER as FII_DISCLAIMER,
+    FiiAnalysisService,
+    build_avisos,
+    evaluate_items,
+    presets as fii_presets,
+    preset_definition,
+)
 from app.services.news_service import HOME_CATEGORIES, NewsService
 from app.services.ticker_service import TickerService
 from app.services.sector_peer_service import SectorPeerService
@@ -82,6 +104,7 @@ sector_peer_service = SectorPeerService()
 cash_yield_service = CashYieldService(ticker_service)
 bank_screening_service = BankScreeningService(ticker_service)
 company_screening_service = CompanyScreeningService(ticker_service)
+fii_analysis_service = FiiAnalysisService()
 news_service = NewsService()
 CASH_YIELD_LIMIT = 30
 RANKING_TICKERS = ("BBAS3", "BBSE3", "ITSA4", "PETR4", "TAEE11", "CMIG4", "TRPL4", "SAPR4")
@@ -1111,4 +1134,181 @@ def export_company_screening(
         headers={
             "Content-Disposition": f'attachment; filename="empresas-qualidade-{date_str}.{formato}"'
         },
+    )
+
+
+def _model_dump(model) -> dict:
+    if hasattr(model, "model_dump"):
+        return model.model_dump()
+    return model.dict()  # pragma: no cover - compatibilidade Pydantic v1
+
+
+def _fii_preset_response(definition: dict | None) -> FiiPreset | None:
+    if not definition:
+        return None
+    return FiiPreset(
+        id=definition["id"],
+        nome=definition["nome"],
+        filtros=FiiFilters(**definition["filtros"]),
+        tickers=list(definition["tickers"]),
+        aviso=definition["aviso"],
+    )
+
+
+def _fii_response(filtros: FiiFilters) -> FiiAnalysisResponse:
+    running, processed, total, snapshot = fii_analysis_service.status()
+    preset = preset_definition(filtros.preset)
+    evaluated = evaluate_items(
+        snapshot.itens if snapshot else (),
+        _model_dump(filtros),
+        preset=preset,
+    )
+    itens: list[FiiAnalysisItemResponse] = []
+    for entry in evaluated:
+        item = entry["item"]
+        paper = item.paper_metrics
+        itens.append(
+            FiiAnalysisItemResponse(
+                ticker=item.ticker,
+                empresa=item.empresa,
+                segment=item.segment,
+                p_vp=round(item.p_vp, 4) if item.p_vp is not None else None,
+                equity_brl=round(item.equity_brl, 2) if item.equity_brl is not None else None,
+                avg_daily_volume_brl=(
+                    round(item.avg_daily_volume_brl, 2)
+                    if item.avg_daily_volume_brl is not None else None
+                ),
+                vacancy_pct=round(item.vacancy_pct, 2) if item.vacancy_pct is not None else None,
+                tenants_count=item.tenants_count,
+                leverage_pct=round(item.leverage_pct, 2) if item.leverage_pct is not None else None,
+                dividend_coverage_ratio=(
+                    round(item.dividend_coverage_ratio, 4)
+                    if item.dividend_coverage_ratio is not None else None
+                ),
+                paper_metrics=(
+                    {
+                        "high_grade_pct": round(paper.high_grade_pct, 2)
+                        if paper.high_grade_pct is not None else None,
+                        "max_cri_exposure_pct": round(paper.max_cri_exposure_pct, 2)
+                        if paper.max_cri_exposure_pct is not None else None,
+                        "legacy_cri_cutoff_flag": paper.legacy_cri_cutoff_flag,
+                    }
+                    if paper else None
+                ),
+                as_of_date=item.as_of_date,
+                source_notes=list(item.source_notes),
+                metrics={
+                    key: {
+                        "value": value.value,
+                        "as_of_date": value.as_of_date,
+                        "source": value.source,
+                        "quality": value.quality,
+                        "note": value.note,
+                    }
+                    for key, value in item.metrics.items()
+                },
+                eligible=entry["eligible"],
+                eligibility_flag=entry["eligibility_flag"],
+                eligibility_details=entry["eligibility_details"],
+                eligibility_reasons=entry["eligibility_reasons"],
+                missing_metrics=entry["missing_metrics"],
+                date_base_divergent=entry["date_base_divergent"],
+                preset_reference=entry["preset_reference"],
+            )
+        )
+
+    avisos = build_avisos(snapshot, evaluated, getattr(fii_analysis_service, "cache_warnings", ()))
+    if preset:
+        avisos.insert(0, preset["aviso"])
+    source_health = (
+        [
+            FiiSourceHealthResponse(
+                nome=source.nome,
+                status=source.status,
+                competencia=source.competencia,
+                observacao=source.observacao,
+            )
+            for source in snapshot.source_health
+        ]
+        if snapshot else []
+    )
+    return FiiAnalysisResponse(
+        status="calculando" if running else "pronto" if snapshot else "vazio",
+        processados=processed,
+        total=total,
+        atualizado_em=snapshot.atualizado_em if snapshot else None,
+        itens=itens,
+        filtros=filtros,
+        disclaimer=FII_DISCLAIMER,
+        avisos=list(dict.fromkeys(avisos)),
+        source_health=source_health,
+        preset=_fii_preset_response(preset),
+        total_filtrados=len(itens),
+    )
+
+
+@router.get("/api/v1/fiis/analysis", response_model=FiiAnalysisResponse)
+def get_fii_analysis(
+    segment: list[FiiSegmentFilter] = Query(default=[]),
+    min_equity_brl: float | None = Query(default=None, ge=0),
+    min_avg_daily_volume_brl: float | None = Query(default=None, ge=0),
+    max_vacancy_pct: float | None = Query(default=None, ge=0, le=100),
+    min_tenants_count: int | None = Query(default=None, ge=0),
+    leverage: FiiLeverageFilter | None = Query(default=None),
+    under_nav_only: bool | None = Query(default=None),
+    min_dividend_coverage_ratio: float | None = Query(default=None, ge=0),
+    min_high_grade_pct: float | None = Query(default=None, ge=0, le=100),
+    max_cri_exposure_pct: float | None = Query(default=None, ge=0, le=100),
+    legacy_cri: FiiLegacyFilter | None = Query(default=None),
+    preset: str | None = Query(default=None),
+):
+    definition = preset_definition(preset)
+    if preset and definition is None:
+        raise HTTPException(status_code=400, detail="Preset de FIIs não encontrado.")
+    merged: dict = dict(definition["filtros"]) if definition else {}
+    explicit = {
+        "segment": segment or None,
+        "min_equity_brl": min_equity_brl,
+        "min_avg_daily_volume_brl": min_avg_daily_volume_brl,
+        "max_vacancy_pct": max_vacancy_pct,
+        "min_tenants_count": min_tenants_count,
+        "leverage": leverage,
+        "under_nav_only": under_nav_only,
+        "min_dividend_coverage_ratio": min_dividend_coverage_ratio,
+        "min_high_grade_pct": min_high_grade_pct,
+        "max_cri_exposure_pct": max_cri_exposure_pct,
+        "legacy_cri": legacy_cri,
+    }
+    merged.update({key: value for key, value in explicit.items() if value is not None})
+    merged["preset"] = preset
+    return _fii_response(FiiFilters(**merged))
+
+
+@router.post("/api/v1/fiis/analysis/refresh", response_model=FiiAnalysisResponse, status_code=202)
+def refresh_fii_analysis():
+    fii_analysis_service.start()
+    return _fii_response(FiiFilters())
+
+
+@router.get("/api/v1/fiis/presets", response_model=FiiPresetsResponse)
+def get_fii_presets():
+    return FiiPresetsResponse(
+        presets=[_fii_preset_response(definition) for definition in fii_presets()],
+        disclaimer=FII_DISCLAIMER,
+    )
+
+
+@router.put("/api/v1/fiis/preferences", response_model=FiiPreferencesResponse)
+def put_fii_preferences(payload: FiiPreferencesRequest):
+    try:
+        saved = fii_analysis_service.save_preferences(payload.name, _model_dump(payload.filters))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return FiiPreferencesResponse(**saved)
+
+
+@router.get("/fiis", response_class=HTMLResponse)
+def fii_analysis_page(request: Request):
+    return templates.TemplateResponse(
+        request, "fii_analysis.html", {"ranking_enabled": settings.ranking_enabled}
     )
