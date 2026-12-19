@@ -302,7 +302,7 @@ test("ids obrigatórios presentes no template e sem innerHTML no JS", () => {
   assert.doesNotMatch(script, /innerHTML/);
 });
 
-test("renderiza 13 colunas, formatação pt-BR, cores, selo aprovado e cards de resumo", async () => {
+test("renderiza 14 colunas, formatação pt-BR, cores, selo aprovado e coluna de detalhes", async () => {
   const { elements } = setup(() => Promise.resolve({ ok: true, json: async () => payload(sampleItems) }));
   await flush();
   await flush();
@@ -312,7 +312,7 @@ test("renderiza 13 colunas, formatação pt-BR, cores, selo aprovado e cards de 
 
   const row1 = body.children[0];
   assert.equal(row1.className, "row-aprovado company-row");
-  assert.equal(row1.children.length, 13);
+  assert.equal(row1.children.length, 14);
   assert.equal(row1.children[0].textContent, "1");
   assert.equal(row1.children[1].textContent, "WEGE3");
   assert.equal(row1.children[2].children[0].textContent, "WEG S.A.");
@@ -328,6 +328,7 @@ test("renderiza 13 colunas, formatação pt-BR, cores, selo aprovado e cards de 
   assert.equal(row1.children[10].textContent, "11,00");
   assert.equal(row1.children[11].textContent, "2,10");
   assert.equal(row1.children[12].textContent, "4,2%");
+  assert.equal(row1.children[13].children[0].textContent, "Detalhes");
 
   const row2 = body.children[1];
   assert.equal(row2.children[6].textContent, "—");
@@ -342,13 +343,13 @@ test("renderiza 13 colunas, formatação pt-BR, cores, selo aprovado e cards de 
   assert.equal(elements.get("company-segment").children.length, 3);
 });
 
-test("estado vazio ocupa 13 colunas e limpa cards", async () => {
+test("estado vazio ocupa 14 colunas e limpa cards", async () => {
   const { elements } = setup(() => Promise.resolve({ ok: true, json: async () => payload([], "vazio") }));
   await flush();
   await flush();
 
   const body = elements.get("company-screening-body");
-  assert.equal(body.children[0].children[0].colSpan, 13);
+  assert.equal(body.children[0].children[0].colSpan, 14);
   assert.equal(elements.get("company-summary-best").children[1].textContent, "—");
 });
 
@@ -399,7 +400,7 @@ test("checkbox de preço teto exibe colunas de valuation e ajusta colspan", asyn
   await flush();
 
   const body = elements.get("company-screening-body");
-  assert.equal(body.children[0].children.length, 13);
+  assert.equal(body.children[0].children.length, 14);
   assert.equal(elements.get("company-col-preco-teto").hidden, true);
 
   elements.get("company-show-bazin").checked = true;
@@ -407,7 +408,7 @@ test("checkbox de preço teto exibe colunas de valuation e ajusta colspan", asyn
   await flush();
 
   const row1 = body.children[0];
-  assert.equal(row1.children.length, 16);
+  assert.equal(row1.children.length, 17);
   assert.match(row1.children[13].textContent, /36,50/);
   assert.equal(row1.children[14].textContent, "4,2%");
   assert.equal(row1.children[15].textContent, "-30,0%");

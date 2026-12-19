@@ -314,6 +314,11 @@ function companyCell(item) {
     badge.textContent = "Empresa de Qualidade";
     td.appendChild(badge);
   }
+  return td;
+}
+
+function detailActionCell(item) {
+  const td = cell("", "table-actions-cell");
   const detailBtn = document.createElement("button");
   detailBtn.type = "button";
   detailBtn.className = "secondary-button table-action company-detail-trigger";
@@ -497,7 +502,7 @@ function drawRows() {
   if (!items.length) {
     const row = document.createElement("tr");
     const empty = cell(emptyText, "empty-state");
-    empty.colSpan = showValuation ? 16 : 13;
+    empty.colSpan = showValuation ? 17 : 14;
     row.appendChild(empty);
     body.appendChild(row);
     return;
@@ -537,6 +542,7 @@ function drawRows() {
         cell(formatPercent(item.margem_seguranca), `valuation-cell valuation-${item.status_valuation || "indisponivel"}`),
       );
     }
+    cells.push(detailActionCell(item));
     row.append(...cells);
     body.appendChild(row);
   });

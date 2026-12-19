@@ -511,6 +511,26 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
   white-space: normal;
   min-width: 210px;
 }
+.table-actions-header,
+.table-actions-cell {
+  text-align: center;
+}
+.table-actions-header {
+  min-width: 96px;
+}
+.table-actions-cell {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: -1px 0 0 var(--line);
+}
+.company-row:hover .table-actions-cell {
+  background: color-mix(in srgb, var(--soft) 55%, var(--surface));
+}
+.row-aprovado .table-actions-cell {
+  background: color-mix(in srgb, var(--green) 8%, var(--surface));
+}
 .company-row { cursor: pointer; }
 .score-muito-boa { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); }
 .score-fraca { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--red); }
