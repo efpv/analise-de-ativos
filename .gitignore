@@ -16,3 +16,4 @@ venv/
 data/*.sqlite*
 data/*.db*
 doc-specs/
+.opencode/*

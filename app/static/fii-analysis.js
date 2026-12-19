@@ -531,12 +531,5 @@ for (const button of sortButtons) {
   });
 }
 
-if (themeToggle) themeToggle.addEventListener("click", () => {
-  const root = document.body;
-  const next = root.dataset.theme === "dark" ? "light" : "dark";
-  root.dataset.theme = next;
-  themeToggle.setAttribute("aria-label", next === "dark" ? "Ativar tema claro" : "Ativar tema escuro");
-});
-
 refreshPreferenceSelect();
 loadAnalysis("");

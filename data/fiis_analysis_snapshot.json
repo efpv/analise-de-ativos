@@ -1,0 +1,923 @@
+{
+  "versao": 1,
+  "atualizado_em": "2026-12-19T16:05:16.542888+00:00",
+  "competencia": "2026-12-18",
+  "total_processados": 12,
+  "total": 12,
+  "avisos": [
+    "Snapshot ilustrativo de referência; substitua por fonte autorizada antes de uso decisório.",
+    "Nenhum indicador ausente foi estimado; valores N/D permanecem sinalizados."
+  ],
+  "source_health": [
+    {
+      "nome": "Snapshot normalizado local",
+      "status": "disponivel",
+      "competencia": "2026-12-18",
+      "observacao": "Dados de referência da SPEC; nenhuma fonte externa foi consultada."
+    },
+    {
+      "nome": "Relatórios gerenciais dos fundos",
+      "status": "divergente",
+      "competencia": "2026-12-18",
+      "observacao": "KNRI11 possui P/VP e patrimônio com data-base anterior à competência gerencial."
+    }
+  ],
+  "itens": [
+    {
+      "ticker": "BTLG11",
+      "empresa": "BTG Pactual Logística",
+      "segment": "galpoes",
+      "p_vp": 0.88,
+      "equity_brl": 2120000000.0,
+      "avg_daily_volume_brl": 4500000.0,
+      "vacancy_pct": 4.2,
+      "tenants_count": 23,
+      "leverage_pct": 8.5,
+      "dividend_coverage_ratio": 1.35,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.88,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 2120000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 4500000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 4.2,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 23,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 8.5,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 1.35,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "HGLG11",
+      "empresa": "CSHG Logística",
+      "segment": "galpoes",
+      "p_vp": 0.94,
+      "equity_brl": 3400000000.0,
+      "avg_daily_volume_brl": 12000000.0,
+      "vacancy_pct": 5.1,
+      "tenants_count": 31,
+      "leverage_pct": 11.2,
+      "dividend_coverage_ratio": 1.22,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.94,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 3400000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 12000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 5.1,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 31,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 11.2,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 1.22,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "XPML11",
+      "empresa": "XP Malls",
+      "segment": "shoppings",
+      "p_vp": 1.06,
+      "equity_brl": 2800000000.0,
+      "avg_daily_volume_brl": 9000000.0,
+      "vacancy_pct": 8.4,
+      "tenants_count": 40,
+      "leverage_pct": 22.0,
+      "dividend_coverage_ratio": 0.95,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 1.06,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 2800000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 9000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 8.4,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 40,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 22.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 0.95,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "KNRI11",
+      "empresa": "Kinea Renda Imobiliária",
+      "segment": "hibrido",
+      "p_vp": 0.91,
+      "equity_brl": 3100000000.0,
+      "avg_daily_volume_brl": 7000000.0,
+      "vacancy_pct": 6.7,
+      "tenants_count": 28,
+      "leverage_pct": 18.5,
+      "dividend_coverage_ratio": 1.08,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [
+        "Data-base divergente: P/VP e/ou patrimônio líquido de 2026-11-30 enquanto a competência gerencial é 2026-12-18; valores mantidos conforme a fonte."
+      ],
+      "metrics": {
+        "p_vp": {
+          "value": 0.91,
+          "as_of_date": "2026-11-30",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "divergente",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 3100000000.0,
+          "as_of_date": "2026-11-30",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "divergente",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 7000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 6.7,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 28,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 18.5,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 1.08,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "ALZR11",
+      "empresa": "Alianza Trust Renda Imobiliária",
+      "segment": "galpoes",
+      "p_vp": 0.86,
+      "equity_brl": 980000000.0,
+      "avg_daily_volume_brl": 1200000.0,
+      "vacancy_pct": 3.8,
+      "tenants_count": 14,
+      "leverage_pct": 5.0,
+      "dividend_coverage_ratio": 1.41,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.86,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 980000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 1200000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 3.8,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 14,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 5.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 1.41,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "BRCO11",
+      "empresa": "Bresco Logística",
+      "segment": "galpoes",
+      "p_vp": 0.97,
+      "equity_brl": 1500000000.0,
+      "avg_daily_volume_brl": 2400000.0,
+      "vacancy_pct": null,
+      "tenants_count": null,
+      "leverage_pct": null,
+      "dividend_coverage_ratio": null,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [
+        "N/D: Vacância, Inquilinos/ativos, Alavancagem, Cobertura de renda."
+      ],
+      "metrics": {
+        "p_vp": {
+          "value": 0.97,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 1500000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 2400000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "N/D — métrica não disponível no snapshot de 2026-12-18"
+        },
+        "tenants_count": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "N/D — métrica não disponível no snapshot de 2026-12-18"
+        },
+        "leverage_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "N/D — métrica não disponível no snapshot de 2026-12-18"
+        },
+        "dividend_coverage_ratio": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "N/D — métrica não disponível no snapshot de 2026-12-18"
+        }
+      }
+    },
+    {
+      "ticker": "HGRE11",
+      "empresa": "CSHG Real Estate",
+      "segment": "lajes",
+      "p_vp": 1.12,
+      "equity_brl": 1200000000.0,
+      "avg_daily_volume_brl": 800000.0,
+      "vacancy_pct": 11.5,
+      "tenants_count": 9,
+      "leverage_pct": 35.0,
+      "dividend_coverage_ratio": 0.88,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 1.12,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 1200000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 800000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 11.5,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 9,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 35.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 0.88,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "RURA11",
+      "empresa": "CSHG Brasil Shopping",
+      "segment": "lajes",
+      "p_vp": 0.82,
+      "equity_brl": 750000000.0,
+      "avg_daily_volume_brl": 300000.0,
+      "vacancy_pct": 2.1,
+      "tenants_count": 6,
+      "leverage_pct": 6.0,
+      "dividend_coverage_ratio": 1.5,
+      "paper_metrics": null,
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.82,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 750000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 300000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": 2.1,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "tenants_count": {
+          "value": 6,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "leverage_pct": {
+          "value": 6.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": 1.5,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "KNIP11",
+      "empresa": "Kinea IPO & Secondary Properties",
+      "segment": "papel",
+      "p_vp": 0.93,
+      "equity_brl": 1800000000.0,
+      "avg_daily_volume_brl": 6000000.0,
+      "vacancy_pct": null,
+      "tenants_count": null,
+      "leverage_pct": 4.0,
+      "dividend_coverage_ratio": null,
+      "paper_metrics": {
+        "high_grade_pct": 78.0,
+        "max_cri_exposure_pct": 12.0,
+        "legacy_cri_cutoff_flag": "ate_2026"
+      },
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.93,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 1800000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 6000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "tenants_count": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "leverage_pct": {
+          "value": 4.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "paper.high_grade_pct": {
+          "value": 78.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "paper.max_cri_exposure_pct": {
+          "value": 12.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "paper.legacy_cri_cutoff_flag": {
+          "value": 1.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "HGCR11",
+      "empresa": "CSHG Recebíveis Imobiliários",
+      "segment": "papel",
+      "p_vp": 1.04,
+      "equity_brl": 1100000000.0,
+      "avg_daily_volume_brl": 2500000.0,
+      "vacancy_pct": null,
+      "tenants_count": null,
+      "leverage_pct": 9.0,
+      "dividend_coverage_ratio": null,
+      "paper_metrics": {
+        "high_grade_pct": 65.0,
+        "max_cri_exposure_pct": 22.0,
+        "legacy_cri_cutoff_flag": "misto"
+      },
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 1.04,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 1100000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 2500000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "tenants_count": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "leverage_pct": {
+          "value": 9.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "paper.high_grade_pct": {
+          "value": 65.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "paper.max_cri_exposure_pct": {
+          "value": 22.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "paper.legacy_cri_cutoff_flag": {
+          "value": 1.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    },
+    {
+      "ticker": "BTCI11",
+      "empresa": "BTG Pactual Credito Imobiliario",
+      "segment": "papel",
+      "p_vp": 0.89,
+      "equity_brl": 920000000.0,
+      "avg_daily_volume_brl": 1800000.0,
+      "vacancy_pct": null,
+      "tenants_count": null,
+      "leverage_pct": 3.0,
+      "dividend_coverage_ratio": null,
+      "paper_metrics": {
+        "high_grade_pct": null,
+        "max_cri_exposure_pct": null,
+        "legacy_cri_cutoff_flag": "indisponivel"
+      },
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.89,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 920000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 1800000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "tenants_count": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "leverage_pct": {
+          "value": 3.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "paper.high_grade_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "N/D — métrica não disponível no snapshot de 2026-12-18"
+        },
+        "paper.max_cri_exposure_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "N/D — métrica não disponível no snapshot de 2026-12-18"
+        },
+        "paper.legacy_cri_cutoff_flag": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Safra tributária indisponível no snapshot de 2026-12-18."
+        }
+      }
+    },
+    {
+      "ticker": "SPSW11",
+      "empresa": "SPDI Shopping",
+      "segment": "papel",
+      "p_vp": 0.84,
+      "equity_brl": 1300000000.0,
+      "avg_daily_volume_brl": 900000.0,
+      "vacancy_pct": null,
+      "tenants_count": null,
+      "leverage_pct": 15.0,
+      "dividend_coverage_ratio": null,
+      "paper_metrics": {
+        "high_grade_pct": 55.0,
+        "max_cri_exposure_pct": 28.0,
+        "legacy_cri_cutoff_flag": "recentes"
+      },
+      "as_of_date": "2026-12-18",
+      "source_notes": [],
+      "metrics": {
+        "p_vp": {
+          "value": 0.84,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "equity_brl": {
+          "value": 1300000000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "avg_daily_volume_brl": {
+          "value": 900000.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "vacancy_pct": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "tenants_count": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "leverage_pct": {
+          "value": 15.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "dividend_coverage_ratio": {
+          "value": null,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "indisponivel",
+          "note": "Métrica não aplicável a fundos de papel."
+        },
+        "paper.high_grade_pct": {
+          "value": 55.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "paper.max_cri_exposure_pct": {
+          "value": 28.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        },
+        "paper.legacy_cri_cutoff_flag": {
+          "value": 1.0,
+          "as_of_date": "2026-12-18",
+          "source": "Amostra local versionada (SPEC 1.0)",
+          "quality": "disponivel",
+          "note": null
+        }
+      }
+    }
+  ]
+}
