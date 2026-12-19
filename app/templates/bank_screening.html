@@ -6,7 +6,7 @@
   <meta id="theme-color" name="theme-color" content="#f3f7fb">
   <script src="/static/theme-init.js?v=1"></script>
   <title>Screening Bancário | Análise Ativos</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20">
+  <link rel="stylesheet" href="/static/styles.css?v=21">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -108,13 +108,16 @@
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="dy">DY</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="cagr_lucros">CAGR Lucros</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="lpa">LPA (R$)</button></th>
+              <th scope="col" class="table-actions-header">Detalhes</th>
             </tr>
           </thead>
           <tbody id="bank-screening-body">
-            <tr><td colspan="9" class="empty-state">O ranking ainda não foi gerado.</td></tr>
+            <tr><td colspan="10" class="empty-state">O ranking ainda não foi gerado.</td></tr>
           </tbody>
         </table>
       </div>
+
+      <dialog id="bank-detail-modal" class="bank-modal analysis-modal" aria-labelledby="bank-detail-title"></dialog>
 
       <article class="panel interpretation">
         <h3>Critérios e limitações</h3>
@@ -131,6 +134,6 @@
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Indicadores fundamentalistas e dividendos históricos não garantem resultados futuros. Não constitui recomendação de compra ou venda de ativos.</footer>
   </main>
   <script src="/static/theme-toggle.js?v=1" defer></script>
-  <script src="/static/bank-screening.js?v=2" defer></script>
+  <script src="/static/bank-screening.js?v=4" defer></script>
 </body>
 </html>

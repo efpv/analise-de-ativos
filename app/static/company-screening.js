@@ -109,6 +109,25 @@ function cell(text, className) {
   return element;
 }
 
+function investidor10Link(ticker) {
+  const link = document.createElement("a");
+  link.href = `https://investidor10.com.br/acoes/${encodeURIComponent(String(ticker).trim().toLowerCase())}/`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "ticker-link";
+  link.textContent = ticker;
+  link.title = `Abrir ${ticker} no Investidor10`;
+  return link;
+}
+
+function tickerCell(ticker) {
+  const td = cell("", "ticker-cell");
+  const link = investidor10Link(ticker);
+  link.addEventListener("click", (event) => event.stopPropagation());
+  td.appendChild(link);
+  return td;
+}
+
 function formatPercent(value) {
   return value === null || value === undefined ? "—" : `${percentFormat.format(value)}%`;
 }
@@ -194,12 +213,18 @@ function sortedItems() {
   });
 }
 
-function setSummaryCard(card, title, value, context, titleAttr) {
+function setSummaryCard(card, title, value, context, titleAttr, ticker) {
   if (!card) return;
   const titleEl = document.createElement("p");
   titleEl.textContent = title;
   const valueEl = document.createElement("strong");
-  valueEl.textContent = value;
+  if (ticker) {
+    const suffix = document.createElement("span");
+    suffix.textContent = value.slice(ticker.length);
+    valueEl.append(investidor10Link(ticker), suffix);
+  } else {
+    valueEl.textContent = value;
+  }
   if (titleAttr) valueEl.title = titleAttr;
   const subEl = document.createElement("span");
   subEl.className = "rate-label";
@@ -243,6 +268,8 @@ function renderSummary(data) {
       "Melhor Score",
       `${best.ticker} · ${scoreFormat.format(best.score)}`,
       best.empresa,
+      undefined,
+      best.ticker,
     );
   } else {
     setSummaryCard(summaryBestCard, "Melhor Score", "—", "Sem dados no filtro atual");
@@ -365,7 +392,8 @@ function addModalSection(container, title, pairs) {
     const dt = document.createElement("dt");
     dt.textContent = label;
     const dd = document.createElement("dd");
-    dd.textContent = value;
+    if (label === "Ticker") dd.appendChild(investidor10Link(value));
+    else dd.textContent = value;
     row.append(dt, dd);
     list.appendChild(row);
   }
@@ -413,7 +441,9 @@ function openDetailModal(item) {
   header.className = "analysis-modal-header";
   const titleEl = document.createElement("h3");
   titleEl.id = "company-detail-title";
-  titleEl.textContent = `${item.ticker} — ${item.empresa}`;
+  const companyName = document.createElement("span");
+  companyName.textContent = ` — ${item.empresa}`;
+  titleEl.append(investidor10Link(item.ticker), companyName);
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
   closeBtn.className = "secondary-button analysis-modal-close";
@@ -518,7 +548,7 @@ function drawRows() {
 
     const cells = [
       cell(String(item.posicao)),
-      cell(item.ticker, "ticker-cell"),
+      tickerCell(item.ticker),
       companyCell(item),
       cell(item.setor),
       scoreCell(item),

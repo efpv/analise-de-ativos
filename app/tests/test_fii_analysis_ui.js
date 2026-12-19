@@ -169,6 +169,9 @@ function makeElement() {
     replaceChildren(...nodes) {
       this.children = nodes;
     },
+    open: false,
+    showModal() { this.open = true; },
+    close() { this.open = false; },
   };
 }
 
@@ -197,6 +200,7 @@ function setup(fetchImpl, options = {}) {
     "fii-min-coverage",
     "fii-min-high-grade",
     "fii-max-cri",
+    "fii-detail-modal",
     "theme-toggle",
   ];
   for (const id of ids) elements.set(id, makeElement());
@@ -288,14 +292,14 @@ function findSort(sortButtons, key) {
 test("template e JS com ids, navegação, disclaimer e cache busting", () => {
   for (const id of [
     "fii-status", "fii-message", "fii-preset-notice", "fii-refresh", "fii-filters",
-    "fii-analysis-body", "fii-preset", "fii-pref-name", "fii-pref-select", "theme-toggle",
+    "fii-analysis-body", "fii-preset", "fii-pref-name", "fii-pref-select", "fii-detail-modal", "theme-toggle",
   ]) {
     assert.ok(template.includes(`id="${id}"`), `ID ausente no template: ${id}`);
   }
   assert.match(template, /Análise e Triagem de FIIs/);
   assert.match(template, /não constitui recomendação de compra/i);
-  assert.match(template, /styles\.css\?v=19/);
-  assert.match(template, /fii-analysis\.js\?v=2/);
+  assert.match(template, /styles\.css\?v=21/);
+  assert.match(template, /fii-analysis\.js\?v=4/);
   assert.doesNotMatch(script, /innerHTML/);
 
   for (const file of readdirSync(templatesDir).filter((name) => name.endsWith(".html"))) {
@@ -310,10 +314,20 @@ test("renderiza pt-BR, N/D, badge, flag e colunas de papel", async () => {
 
   const body = elements.get("fii-analysis-body");
   assert.equal(body.children.length, 3);
+  const tickerLink = body.children[0].children[0].children[0];
+  assert.equal(tickerLink.textContent, "BTLG11");
+  assert.equal(tickerLink.href, "https://investidor10.com.br/fiis/btlg11/");
+  assert.equal(tickerLink.target, "_blank");
+  assert.equal(tickerLink.rel, "noopener noreferrer");
   assert.equal(textOf(body.children[0]).includes("BTLG11"), true);
   assert.equal(textOf(body.children[0]).includes("0,88"), true);
   assert.equal(textOf(body.children[0]).includes("2.120.000"), true);
   assert.equal(textOf(body.children[0]).includes("4,2%"), true);
+  assert.equal(body.children[0].children.length, 13);
+  assert.equal(body.children[0].children[12].children[0].textContent, "Detalhes");
+  body.children[0].children[12].children[0].listeners.click({ stopPropagation() {} });
+  const modalTicker = elements.get("fii-detail-modal").children[0].children[0].children[0].children[0];
+  assert.equal(modalTicker.href, "https://investidor10.com.br/fiis/btlg11/");
   assert.equal(textOf(body.children[0]).includes("1,35x"), true);
   assert.equal(textOf(body.children[1]).includes("78,0%"), true);
   assert.equal(textOf(body.children[1]).includes("12,0%"), true);
@@ -330,12 +344,12 @@ test("ordenação por P/VP alterna maior desconto e maior preço", async () => {
   await flush();
 
   const body = elements.get("fii-analysis-body");
-  assert.equal(body.children[0].children[0].textContent, "BTLG11");
+  assert.equal(body.children[0].children[0].children[0].textContent, "BTLG11");
 
   findSort(sortButtons, "p_vp").listeners.click();
-  assert.equal(body.children[0].children[0].textContent, "PAP11");
-  assert.equal(body.children[1].children[0].textContent, "BTLG11");
-  assert.equal(body.children[2].children[0].textContent, "SEMDAD11");
+  assert.equal(body.children[0].children[0].children[0].textContent, "PAP11");
+  assert.equal(body.children[1].children[0].children[0].textContent, "BTLG11");
+  assert.equal(body.children[2].children[0].children[0].textContent, "SEMDAD11");
 });
 
 test("filtros montam query sem perder preset e avisam ausência de resultado", async () => {

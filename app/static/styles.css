@@ -417,6 +417,26 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
 .row-aprovado td:first-child {
   box-shadow: inset 3px 0 0 var(--green);
 }
+.bank-modal {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.bank-modal::backdrop { background: rgba(15, 23, 42, 0.55); }
+.bank-modal[open] { display: block; }
+.fii-modal {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.fii-modal::backdrop { background: rgba(15, 23, 42, 0.55); }
+.fii-modal[open] { display: block; }
 .score-badge {
   display: inline-block;
   padding: 4px 8px;

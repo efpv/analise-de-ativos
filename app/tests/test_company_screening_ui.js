@@ -314,7 +314,11 @@ test("renderiza 14 colunas, formatação pt-BR, cores, selo aprovado e coluna de
   assert.equal(row1.className, "row-aprovado company-row");
   assert.equal(row1.children.length, 14);
   assert.equal(row1.children[0].textContent, "1");
-  assert.equal(row1.children[1].textContent, "WEGE3");
+  const tickerLink = row1.children[1].children[0];
+  assert.equal(tickerLink.textContent, "WEGE3");
+  assert.equal(tickerLink.href, "https://investidor10.com.br/acoes/wege3/");
+  assert.equal(tickerLink.target, "_blank");
+  assert.equal(tickerLink.rel, "noopener noreferrer");
   assert.equal(row1.children[2].children[0].textContent, "WEG S.A.");
   assert.equal(row1.children[2].children[1].textContent, "Empresa de Qualidade");
   assert.equal(row1.children[3].textContent, "Bens Industriais");
@@ -336,7 +340,7 @@ test("renderiza 14 colunas, formatação pt-BR, cores, selo aprovado e coluna de
 
   assert.equal(elements.get("company-summary-total").children[1].textContent, "2");
   assert.equal(elements.get("company-summary-approved").children[1].textContent, "1");
-  assert.match(elements.get("company-summary-best").children[1].textContent, /WEGE3/);
+  assert.equal(elements.get("company-summary-best").children[1].children[0].textContent, "WEGE3");
   assert.equal(elements.get("company-summary-average").children[1].textContent, "83");
 
   assert.equal(elements.get("company-sector").children.length, 3);
@@ -430,6 +434,9 @@ test("modal abre com detalhes, fecha e exportação envia formato e filtros", as
   const modal = elements.get("company-detail-modal");
   assert.equal(modal.open, true);
   assert.ok(modal.children.length > 0);
+  const modalTicker = modal.children[0].children[0].children[0].children[0];
+  assert.equal(modalTicker.href, "https://investidor10.com.br/acoes/wege3/");
+  assert.equal(modalTicker.target, "_blank");
   const modalTexts = [];
   const collect = (node) => {
     if (node.textContent) modalTexts.push(node.textContent);
@@ -454,11 +461,11 @@ test("ordenação por P/L inicia ascendente e alterna mantendo posicao original"
   const plBtn = sortButtons.find((b) => b.dataset.sort === "p_l");
   plBtn.listeners.click();
   let rows = elements.get("company-screening-body").children;
-  assert.equal(rows[0].children[1].textContent, "WEGE3");
+  assert.equal(rows[0].children[1].children[0].textContent, "WEGE3");
 
   plBtn.listeners.click();
   rows = elements.get("company-screening-body").children;
-  assert.equal(rows[0].children[1].textContent, "ABEV3");
+  assert.equal(rows[0].children[1].children[0].textContent, "ABEV3");
   assert.equal(rows[0].children[0].textContent, "2");
 });
 

@@ -85,7 +85,7 @@
           <div>
             <p class="eyebrow">Ativo analisado</p>
             <h2 id="company-name"></h2>
-            <span id="ticker-name" class="ticker-badge"></span>
+            <a id="ticker-name" class="ticker-badge ticker-link" target="_blank" rel="noopener noreferrer"></a>
           </div>
           <div id="status-badge" class="status-badge"></div>
         </div>
@@ -190,7 +190,7 @@
         <h2>Comparar ativos</h2>
         <p id="peer-info" class="section-subtitle">Após consultar um ativo, a comparação será preenchida automaticamente com empresas do mesmo setor. Também é possível informar tickers manualmente.</p>
         <p class="section-subtitle">A comparação usa a taxa e o período selecionados no momento da consulta.</p>
-        <p class="section-subtitle">Clique no ticker da tabela para analisar esse ativo.</p>
+        <p class="section-subtitle">Clique no ticker para abrir o ativo no Investidor10.</p>
       </div>
       <form id="comparison-form" class="search-card comparison-form">
         <label for="comparison-tickers">Ativos para comparar</label>
@@ -243,7 +243,7 @@
           <thead><tr><th>Ticker</th><th>Data</th><th>Preço atual</th><th>Preço justo</th></tr></thead>
           <tbody>
           {% for item in history %}
-            <tr><td><strong>{{ item.ticker }}</strong></td><td>{{ item.data_consulta }}</td><td>R$ {{ "%.2f"|format(item.preco_atual) }}</td><td>R$ {{ "%.2f"|format(item.preco_justo) }}</td></tr>
+            <tr><td><a class="ticker-link" href="https://investidor10.com.br/acoes/{{ item.ticker|lower|urlencode }}/" target="_blank" rel="noopener noreferrer">{{ item.ticker }}</a></td><td>{{ item.data_consulta }}</td><td>R$ {{ "%.2f"|format(item.preco_atual) }}</td><td>R$ {{ "%.2f"|format(item.preco_justo) }}</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -260,6 +260,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="/static/asset-search.js?v=1" defer></script>
   <script src="/static/theme-toggle.js?v=1" defer></script>
-  <script src="/static/app.js?v=17" defer></script>
+  <script src="/static/app.js?v=18" defer></script>
 </body>
 </html>
