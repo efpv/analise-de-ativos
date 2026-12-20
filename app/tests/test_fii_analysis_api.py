@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -67,6 +68,10 @@ def test_api_filtros_segmento_liquidez_e_flag(monkeypatch):
     assert full["status"] == "pronto"
     assert full["total_filtrados"] == 12
     assert full["itens"][0]["eligibility_flag"] == "N/A"
+    assert full["itens"][0]["share_price_brl"] is None
+    assert full["itens"][0]["dividend_yield_12m_pct"] is None
+    assert full["itens"][0]["variation_12m_pct"] is None
+    assert "N/D" in full["itens"][0]["metrics"]["share_price_brl"]["note"]
 
     by_segment = client.get("/api/v1/fiis/analysis?segment=galpoes").json()
     assert {item["segment"] for item in by_segment["itens"]} == {"galpoes"}
@@ -80,6 +85,47 @@ def test_api_filtros_segmento_liquidez_e_flag(monkeypatch):
     first = by_pvp["itens"][0]
     assert first["eligibility_flag"] == "1/1"
     assert first["eligible"] is True
+
+
+def test_api_expone_cotacao_dy_e_variacao_12m(monkeypatch):
+    snapshot = seeded_snapshot()
+    snapshot.itens = (
+        replace(
+            snapshot.itens[0],
+            share_price_brl=94.504,
+            dividend_yield_12m_pct=10.236,
+            variation_12m_pct=-2.374,
+        ),
+        *snapshot.itens[1:],
+    )
+    monkeypatch.setattr(routes, "fii_analysis_service", fake_service(snapshot))
+
+    item = TestClient(app).get("/api/v1/fiis/analysis").json()["itens"][0]
+
+    assert item["share_price_brl"] == 94.5
+    assert item["dividend_yield_12m_pct"] == 10.24
+    assert item["variation_12m_pct"] == -2.37
+
+
+def test_api_aceita_snapshot_legado_sem_metadados_das_novas_metricas(monkeypatch):
+    snapshot = seeded_snapshot()
+    snapshot.itens = (
+        replace(
+            snapshot.itens[0],
+            metrics={
+                key: value
+                for key, value in snapshot.itens[0].metrics.items()
+                if key not in {"share_price_brl", "dividend_yield_12m_pct", "variation_12m_pct"}
+            },
+        ),
+        *snapshot.itens[1:],
+    )
+    monkeypatch.setattr(routes, "fii_analysis_service", fake_service(snapshot))
+
+    item = TestClient(app).get("/api/v1/fiis/analysis").json()["itens"][0]
+
+    assert item["share_price_brl"] is None
+    assert "N/D" in item["metrics"]["share_price_brl"]["note"]
 
 
 def test_api_preset_mantem_quatro_referencias(monkeypatch):

@@ -53,6 +53,9 @@ class FiiAnalysisItem:
     source_notes: tuple[str, ...] = ()
     empresa: str = ""
     metrics: dict[str, MetricSnapshot] = field(default_factory=dict)
+    share_price_brl: float | None = None
+    dividend_yield_12m_pct: float | None = None
+    variation_12m_pct: float | None = None
 
 
 @dataclass(frozen=True)

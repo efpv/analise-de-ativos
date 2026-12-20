@@ -43,22 +43,25 @@ Documentos de referência:
     API v2; use papel customizado ou `roles/run.developer` somente se
     necessário — nunca `roles/owner`). `roles/run.invoker` cobre invocação
     HTTP e pode ser usado quando o desenho de acesso exigir.
-- Autenticação por ADC (`google.auth.default()`), sem chave JSON no
-  repositório. O token de operador fica no Secret Manager.
+- Autenticação do serviço por ADC (`google.auth.default()`), sem chave JSON no
+  repositório. O login de operações é persistido como hash no Firestore.
 
 ## 3. Configuração
 
 Todas as variáveis são lidas por `src/fii/config.py` via `load_fii_settings`.
 Valores de exemplo (sem segredos) estão em `.env.example`.
 
-### 3.1 Obrigatórias para o disparo manual pela UI
+### 3.1 Configuração do disparo manual pela UI
 
 | Variável | Exemplo | Observação |
 |---|---|---|
-| `FII_OPERATOR_TOKEN` | segredo | Obrigatório para `POST /api/v1/fiis/refresh`; vazio ⇒ `503` fail-closed. Nunca logar, versionar ou colocar em query string/HTML. |
 | `FII_RUNNER_BACKEND` | `cloud_run_job` (nuvem) / `thread` (local) | Define o modo de execução assíncrona. |
 | `FII_CLOUD_RUN_JOB_NAME` | `bazin-fii-ingest` | Obrigatório quando `FII_RUNNER_BACKEND=cloud_run_job`. |
 | `FII_CLOUD_RUN_REGION` | `us-central1` | Obrigatório quando `FII_RUNNER_BACKEND=cloud_run_job`. |
+
+`FII_OPERATOR_TOKEN` não é necessário para a interface: `/gerarlista` usa
+usuário e senha e envia uma sessão protegida por cookie. A API ainda aceita o
+token como compatibilidade temporária para clientes antigos.
 
 ### 3.2 Pipeline
 
@@ -78,31 +81,18 @@ Valores de exemplo (sem segredos) estão em `.env.example`.
   `FII_BATCH_SIZE`, `FII_RUN_TIMEOUT_SECONDS`, `FII_STALE_RUN_SECONDS`
   (deve ser maior que `FII_RUN_TIMEOUT_SECONDS`), `FII_STORE_FULL_TEXT=false`.
 
-### 3.3 Secret Manager para `FII_OPERATOR_TOKEN`
+### 3.3 Primeiro acesso à área de operações
 
-```bash
-# Crie o segredo uma única vez (o valor nunca deve aparecer em logs/commits).
-printf '%s' '<TOKEN_FORTE_ALEATORIO>' | \
-  gcloud secrets create fii-operator-token \
-    --project <PROJETO> \
-    --replication-policy=automatic \
-    --data-file=-
+Abra `/gerarlista` e crie a única conta. O primeiro cadastro grava no Firestore
+`fii_autenticacao/owner` (com o prefixo efetivo, se configurado); a senha é
+armazenada com hash scrypt, nunca em texto puro. Depois do cadastro, a página
+mostra apenas o login. A sessão expira em 12 horas e usa cookie `HttpOnly`,
+`SameSite=Lax` e proteção CSRF.
 
-# Ou adicione nova versão a um segredo existente:
-printf '%s' '<TOKEN_FORTE_ALEATORIO>' | \
-  gcloud secrets versions add fii-operator-token \
-    --project <PROJETO> --data-file=-
-
-# Conceda acesso de leitura apenas à conta de serviço do serviço web:
-gcloud secrets add-iam-policy-binding fii-operator-token \
-  --project <PROJETO> \
-  --member="serviceAccount:<SA_WEB>" \
-  --role="roles/secretmanager.secretAccessor"
-```
-
-Injete no serviço web (Cloud Run) como variável de ambiente vinda do segredo,
-por exemplo `--set-secrets=FII_OPERATOR_TOKEN=fii-operator-token:latest`.
-O Job não precisa receber `FII_OPERATOR_TOKEN`.
+O formulário inicial fica disponível até a conta existir. Em um Cloud Run
+público, faça o primeiro cadastro imediatamente após o deploy e antes de
+compartilhar a URL: o primeiro visitante que concluir o cadastro ocupa a conta
+única. A conta de serviço web precisa de `roles/datastore.user` no Firestore.
 
 ## 4. Índices do Firestore
 
@@ -176,13 +166,12 @@ gcloud run jobs create bazin-fii-ingest \
   --max-retries=2 \
   --task-timeout=20m
 
-# Serviço web com backend de Job e token via Secret Manager:
+# Serviço web com backend de Job:
 gcloud run deploy <SERVICO_WEB> \
   --project <PROJETO> \
   --region <REGIAO> \
   --image <REGIAO>-docker.pkg.dev/<PROJETO>/<REPO>/bazin:<TAG> \
-  --set-env-vars "FII_RUNNER_BACKEND=cloud_run_job,FII_CLOUD_RUN_JOB_NAME=bazin-fii-ingest,FII_CLOUD_RUN_REGION=<REGIAO>" \
-  --set-secrets "FII_OPERATOR_TOKEN=fii-operator-token:latest"
+  --set-env-vars "FII_RUNNER_BACKEND=cloud_run_job,FII_CLOUD_RUN_JOB_NAME=bazin-fii-ingest,FII_CLOUD_RUN_REGION=<REGIAO>"
 ```
 
 Se `FII_CVM_CADASTRO_URL`, `FII_CVM_INF_MENSAL_URL`,
@@ -203,7 +192,7 @@ python -m src.fii.cli --incremental --escopo piloto
 python -m src.fii.cli --completa --escopo universo
 
 # Interface local (backend thread):
-FII_RUNNER_BACKEND=thread FII_OPERATOR_TOKEN='<TOKEN>' \
+FII_RUNNER_BACKEND=thread \
   python -m uvicorn app.main:app --reload
 ```
 
@@ -213,15 +202,9 @@ Exit codes do CLI: `0` para `concluido`; `1` para `concluido_parcial`,
 ### API manual (operação/verificação)
 
 ```bash
-# Disparo manual (202 Accepted; 401 token inválido/ausente; 409 execução ativa;
-# 503 token não configurado/ambiente indisponível/erro de Firestore/ADC):
-curl -X POST "https://<SERVICO_WEB>/api/v1/fiis/refresh" \
-  -H "Content-Type: application/json" \
-  -H "X-Operator-Token: $FII_OPERATOR_TOKEN" \
-  -d '{"modo":"incremental","escopo":"piloto"}'
-
-# Alternativa: Authorization: Bearer $FII_OPERATOR_TOKEN
-# Acompanhamento (sem segredos e sem I/O externo):
+# Para operações autenticadas, use a interface /gerarlista. Ela gerencia
+# login, cookie de sessão e token CSRF; não coloque credenciais em URLs.
+# Acompanhamento (sem I/O externo):
 curl "https://<SERVICO_WEB>/api/v1/fiis/execucoes/atual"
 curl "https://<SERVICO_WEB>/api/v1/fiis/execucoes/<RUN_ID>"
 
@@ -270,8 +253,11 @@ página; o token fica apenas na memória da aba.
 
 | Sintoma | Causa provável | Ação |
 |---|---|---|
-| `POST /api/v1/fiis/refresh` retorna `503` | `FII_OPERATOR_TOKEN` ausente, backend inválido, ADC/Firestore indisponível ou falha ao disparar Job | Conferir Secret Manager/ambiente, `FII_RUNNER_BACKEND`, permissões do Job e logs do serviço. |
-| `401` | Header `X-Operator-Token`/`Authorization: Bearer` ausente ou incorreto | Reenviar token correto; nunca colocá-lo em URL/log. |
+| `/gerarlista` retorna `503` | Firestore/ADC indisponível ou erro de configuração da autenticação | Conferir ADC, projeto/banco Firestore e permissões da conta web. |
+| Login retorna `401` | Usuário ou senha incorretos | Conferir as credenciais cadastradas. |
+| `POST /api/v1/fiis/refresh` retorna `401` | Sessão ausente/expirada ou credencial antiga inválida | Entre novamente em `/gerarlista`; não envie credenciais em URL. |
+| `POST /api/v1/fiis/refresh` retorna `503` | Backend inválido, ADC/Firestore indisponível ou falha ao disparar Job | Conferir `FII_RUNNER_BACKEND`, permissões do Job e logs sanitizados. |
+| Cadastro inicial retorna `409` | A conta única já foi criada | Use a tela de login; cadastro adicional não é permitido. |
 | `409` | `fii_execucoes/lock` ativo dentro da validade | Aguardar a execução atual; o lock expira após `FII_STALE_RUN_SECONDS` se órfão. |
 | `GET /api/v1/fiis/*` retorna `503` | Firestore/ADC indisponível ou documento inválido | Verificar credenciais, banco, índices e logs; a mensagem pública é sanitizada. |
 | `fonte_nao_configurada` em `fontes_status` | URLs CVM/Fundos.NET/arquivo oficial ausentes | Configurar fonte ou usar `FII_OFFICIAL_URLS_FILE`. |
@@ -280,9 +266,10 @@ página; o token fica apenas na memória da aba.
 | Job não inicia | Permissão `run.jobs.run` ausente ou nome/região divergentes | Conferir IAM da conta web e `FII_CLOUD_RUN_JOB_NAME`/`FII_CLOUD_RUN_REGION`. |
 | Lock preso após execução morta | `FII_STALE_RUN_SECONDS` ainda não venceu | Aguardar expiração; confirmar que não há Job ativo antes de qualquer intervenção manual. |
 
-Logs são estruturados em JSON e nunca incluem `FII_OPERATOR_TOKEN`,
-`BRAPI_API_KEY`, cabeçalhos `Authorization`, URLs autenticadas ou corpos brutos
-de resposta. Mensagens de erro para PDF/HTTP são sanitizadas por código/tipo.
+Logs são estruturados em JSON e nunca incluem senhas, sessões, tokens CSRF,
+`FII_OPERATOR_TOKEN`, `BRAPI_API_KEY`, cabeçalhos `Authorization`, URLs
+autenticadas ou corpos brutos de resposta. Mensagens de erro para PDF/HTTP são
+sanitizadas por código/tipo.
 
 ## 10. Rollback
 
@@ -291,7 +278,7 @@ de resposta. Mensagens de erro para PDF/HTTP são sanitizadas por código/tipo.
    variáveis de FIIs adicionadas, se necessário. Não há agendador para pausar
    ou apagar.
 3. As coleções `fiis`, `fii_indicadores_mensais`, `fii_relatorios_gerenciais`,
-   `fii_snapshots` e `fii_execucoes` são aditivas e não são apagadas pela v1;
+   `fii_snapshots`, `fii_execucoes` e `fii_autenticacao` são aditivas e não são apagadas pela v1;
    não remova dados persistidos sem backup/confirmação expressa.
 4. Se um lock ficou ativo após rollback, aguarde `FII_STALE_RUN_SECONDS` ou
    libere-o manualmente somente após confirmar que nenhuma execução está em
@@ -316,8 +303,8 @@ zero. O caso de referência `ALZR11` (Nov/2026) está coberto por
 `app/tests/test_fii_triage.py`.
 
 `POST /api/v1/fiis/snapshots` aceita payload manual (todos os indicadores são
-opcionais, exceto `ticker` e `competencia`), exige `X-Operator-Token` ou
-`Authorization: Bearer` com `FII_OPERATOR_TOKEN` (fail-closed `503` sem token
-configurado, `401` token inválido) e grava com `merge=True` via repositório.
+opcionais, exceto `ticker` e `competencia`), exige uma sessão autenticada de
+`/gerarlista` (ou o token antigo enquanto a compatibilidade estiver ativa) e
+grava com `merge=True` via repositório.
 `origem_projecao` fica `manual_snapshot_v1` e `fontes_por_campo` registra
 `derivado:<fonte>` para métricas calculadas.

@@ -1435,11 +1435,53 @@ def _fii_response(filtros: FiiFilters) -> FiiAnalysisResponse:
     for entry in evaluated:
         item = entry["item"]
         paper = item.paper_metrics
+        metric_values = {
+            "share_price_brl": item.share_price_brl,
+            "dividend_yield_12m_pct": item.dividend_yield_12m_pct,
+            "variation_12m_pct": item.variation_12m_pct,
+        }
+        metrics = {
+            key: {
+                "value": metric.value,
+                "as_of_date": metric.as_of_date,
+                "source": metric.source,
+                "quality": metric.quality,
+                "note": metric.note,
+            }
+            for key, metric in item.metrics.items()
+        }
+        for key, value in metric_values.items():
+            metrics.setdefault(
+                key,
+                {
+                    "value": value,
+                    "as_of_date": item.as_of_date if value is not None else None,
+                    "source": "Snapshot local",
+                    "quality": "disponivel" if value is not None else "indisponivel",
+                    "note": (
+                        None
+                        if value is not None
+                        else f"N/D — métrica não disponível no snapshot de {item.as_of_date.isoformat()}"
+                    ),
+                },
+            )
         itens.append(
             FiiAnalysisItemResponse(
                 ticker=item.ticker,
                 empresa=item.empresa,
                 segment=item.segment,
+                share_price_brl=(
+                    round(item.share_price_brl, 2)
+                    if item.share_price_brl is not None else None
+                ),
+                dividend_yield_12m_pct=(
+                    round(item.dividend_yield_12m_pct, 2)
+                    if item.dividend_yield_12m_pct is not None else None
+                ),
+                variation_12m_pct=(
+                    round(item.variation_12m_pct, 2)
+                    if item.variation_12m_pct is not None else None
+                ),
                 p_vp=round(item.p_vp, 4) if item.p_vp is not None else None,
                 equity_brl=round(item.equity_brl, 2) if item.equity_brl is not None else None,
                 avg_daily_volume_brl=(
@@ -1465,16 +1507,7 @@ def _fii_response(filtros: FiiFilters) -> FiiAnalysisResponse:
                 ),
                 as_of_date=item.as_of_date,
                 source_notes=list(item.source_notes),
-                metrics={
-                    key: {
-                        "value": value.value,
-                        "as_of_date": value.as_of_date,
-                        "source": value.source,
-                        "quality": value.quality,
-                        "note": value.note,
-                    }
-                    for key, value in item.metrics.items()
-                },
+                metrics=metrics,
                 eligible=entry["eligible"],
                 eligibility_flag=entry["eligibility_flag"],
                 eligibility_details=entry["eligibility_details"],

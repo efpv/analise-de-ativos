@@ -6,7 +6,7 @@
   <meta id="theme-color" name="theme-color" content="#f3f7fb">
   <script src="/static/theme-init.js?v=1"></script>
   <title>Análise e Triagem de FIIs | Análise Ativos</title>
-  <link rel="stylesheet" href="/static/styles.css?v=23">
+  <link rel="stylesheet" href="/static/styles.css?v=24">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -139,26 +139,21 @@
       </section>
 
       <div class="table-wrap">
-        <table>
+        <table class="fii-analysis-table">
           <thead>
             <tr>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="ticker">Ticker</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="segment">Segmento</button></th>
-              <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-sort="p_vp">P/VP</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="ticker">Ativos</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="share_price_brl">Valor da cota</button></th>
               <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="equity_brl">Patrimônio Líquido</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="avg_daily_volume_brl">Liquidez Diária</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="vacancy_pct">Vacância</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="leverage_pct">Alavancagem</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="dividend_coverage_ratio">Cobertura de Renda</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="high_grade_pct">High Grade</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="max_cri_exposure_pct">Maior CRI/Devedor</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="legacy_cri_cutoff_flag">Safra/Regime Tributário</button></th>
-              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="eligibility_flag">Flag de Elegibilidade</button></th>
+              <th scope="col" aria-sort="ascending"><button class="sort-button" type="button" data-sort="p_vp">P/VP</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="dividend_yield_12m_pct">Dividend Yield</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="variation_12m_pct">Variação 12m</button></th>
+              <th scope="col" aria-sort="none"><button class="sort-button" type="button" data-sort="segment">Segmento</button></th>
               <th scope="col" class="table-actions-header">Detalhes</th>
             </tr>
           </thead>
           <tbody id="fii-analysis-body">
-            <tr><td colspan="13" class="empty-state">O snapshot de FIIs ainda não foi gerado.</td></tr>
+            <tr><td colspan="8" class="empty-state">O snapshot de FIIs ainda não foi gerado.</td></tr>
           </tbody>
         </table>
       </div>
@@ -172,7 +167,7 @@
           <div><dt>Tijolo e papel</dt><dd>Tijolo reúne galpões, shoppings e lajes. Filtros de ocupação não se aplicam a papel; filtros de high grade, concentração e safra não se aplicam a tijolo/híbrido.</dd></div>
           <div><dt>Safra tributária</dt><dd><code>ate_2026</code> considera CRIs adquiridos até 2026 e carteiras mistas; <code>recentes</code> considera emissões recentes e carteiras mistas; <code>misto</code> exige carteira mista. Regra tributária sujeita a revisão regulatória.</dd></div>
           <div><dt>Dados ausentes e divergentes</dt><dd>Indicadores indisponíveis aparecem como <code>N/D</code>, com tooltip explicativo. Quando P/VP ou patrimônio têm data-base diferente da competência gerencial, a linha recebe o badge <code>Data-base divergente</code>.</dd></div>
-          <div><dt>Origem</dt><dd>A v1 usa um snapshot normalizado local de referência. Nenhum indicador ausente é estimado e nenhuma fonte externa é consultada automaticamente.</dd></div>
+          <div><dt>Origem</dt><dd>A v1 usa um snapshot normalizado local de referência. Cotação, DY e variação em 12 meses aparecem como N/D até estarem disponíveis na base; nenhum indicador ausente é estimado e nenhuma fonte externa é consultada automaticamente.</dd></div>
         </dl>
       </article>
     </section>
@@ -180,6 +175,6 @@
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Não constitui recomendação de compra ou venda, não emite ordens e não prevê renda futura. Consulte os relatórios oficiais dos fundos antes de decidir.</footer>
   </main>
   <script src="/static/theme-toggle.js?v=1" defer></script>
-  <script src="/static/fii-analysis.js?v=4" defer></script>
+  <script src="/static/fii-analysis.js?v=5" defer></script>
 </body>
 </html>

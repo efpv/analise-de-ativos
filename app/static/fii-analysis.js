@@ -15,6 +15,10 @@ const themeToggle = document.getElementById("theme-toggle");
 
 const percentFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const decimalFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const sharePriceFormat = new Intl.NumberFormat("pt-BR", {
+  style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+const billionsFormat = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const moneyFormat = new Intl.NumberFormat("pt-BR", {
   style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0,
 });
@@ -23,9 +27,9 @@ const STORAGE_KEY = "fii-analysis-preferences";
 const MAX_PREFERENCES = 5;
 
 const SEGMENT_LABELS = {
-  galpoes: "Galpões",
-  shoppings: "Shoppings",
-  lajes: "Lajes",
+  galpoes: "Logístico / Indústria / Galpões",
+  shoppings: "Shoppings / Varejo",
+  lajes: "Lajes corporativas",
   hibrido: "Híbrido",
   papel: "Papel",
 };
@@ -42,6 +46,14 @@ const ELIGIBILITY_LABELS = {
   not_applicable: "Não aplicável",
   neutral: "Sem filtros",
   unknown: "Indeterminado",
+};
+const ELIGIBILITY_GROUP_LABELS = {
+  segment: "Classe e segmento",
+  size_liquidity: "Tamanho e liquidez",
+  vacancy_diversification: "Ocupação e diversificação",
+  leverage: "Alavancagem",
+  p_vp: "Preço sobre patrimônio",
+  paper_metrics: "Cobertura ou métricas de papel",
 };
 
 let pollTimer = null;
@@ -85,6 +97,18 @@ function formatMoney(value) {
   return value === null || value === undefined ? "N/D" : moneyFormat.format(value);
 }
 
+function formatSharePrice(value) {
+  return value === null || value === undefined ? "N/D" : sharePriceFormat.format(value);
+}
+
+function formatEquityBillions(value) {
+  return value === null || value === undefined ? "N/D" : `${billionsFormat.format(value / 1_000_000_000)} B`;
+}
+
+function formatPrecisePercent(value) {
+  return value === null || value === undefined ? "N/D" : `${decimalFormat.format(value)}%`;
+}
+
 function formatCoverage(value) {
   return value === null || value === undefined ? "N/D" : `${decimalFormat.format(value)}x`;
 }
@@ -107,53 +131,7 @@ function tooltipFor(item, key) {
   return parts.join(" · ");
 }
 
-function buildEligibility(item) {
-  const wrapper = document.createElement("span");
-  wrapper.className = "fii-flag";
-  const flag = document.createElement("span");
-  flag.textContent = item.eligibility_flag || "N/A";
-  flag.className = item.eligible === true ? "badge badge-aprovada" : "badge badge-atencao";
-  wrapper.appendChild(flag);
-
-  const details = item.eligibility_details || {};
-  for (const [group, status] of Object.entries(details)) {
-    const reason = item.eligibility_reasons && item.eligibility_reasons[group];
-    const marker = document.createElement("span");
-    marker.className = `fii-flag-detail fii-flag-${status}`;
-    marker.textContent = `${group}: ${ELIGIBILITY_LABELS[status] || status}`;
-    if (reason) marker.setAttribute("title", reason);
-    wrapper.appendChild(marker);
-  }
-  if (item.preset_reference) {
-    const reference = document.createElement("span");
-    reference.className = "badge fii-reference";
-    reference.textContent = "Referência do preset";
-    wrapper.appendChild(reference);
-  }
-  if (item.date_base_divergent) {
-    const divergent = document.createElement("span");
-    divergent.className = "badge fii-divergent";
-    divergent.textContent = "Data-base divergente";
-    divergent.setAttribute("title", (item.source_notes || []).join(" "));
-    wrapper.appendChild(divergent);
-  }
-  return wrapper;
-}
-
 function sortValue(item, key) {
-  if (key === "high_grade_pct") {
-    return item.paper_metrics ? item.paper_metrics.high_grade_pct : null;
-  }
-  if (key === "max_cri_exposure_pct") {
-    return item.paper_metrics ? item.paper_metrics.max_cri_exposure_pct : null;
-  }
-  if (key === "legacy_cri_cutoff_flag") {
-    return item.paper_metrics ? item.paper_metrics.legacy_cri_cutoff_flag : null;
-  }
-  if (key === "eligibility_flag") {
-    const parts = String(item.eligibility_flag || "0/0").split("/");
-    return Number(parts[0]) / Math.max(1, Number(parts[1]));
-  }
   return item[key];
 }
 
@@ -203,15 +181,29 @@ function openDetailModal(item) {
   list.className = "data-list";
   const paper = item.paper_metrics || {};
   const pairs = [
+    ["Valor da cota", formatSharePrice(item.share_price_brl)],
+    ["Dividend Yield (12m)", formatPrecisePercent(item.dividend_yield_12m_pct)],
+    ["Variação (12m)", formatPrecisePercent(item.variation_12m_pct)],
     ["P/VP", formatDecimal(item.p_vp)],
     ["Patrimônio líquido", formatMoney(item.equity_brl)],
     ["Liquidez diária", formatMoney(item.avg_daily_volume_brl)],
-    ["Vacância", formatPercent(item.vacancy_pct)],
+    ["Vacância", item.segment === "papel" ? "Não aplicável" : formatPercent(item.vacancy_pct)],
+    ["Inquilinos/ativos", item.segment === "papel" ? "Não aplicável" : (item.tenants_count ?? "N/D")],
     ["Alavancagem", formatPercent(item.leverage_pct)],
-    ["Cobertura de renda", formatCoverage(item.dividend_coverage_ratio)],
+    [
+      "Cobertura de renda",
+      item.segment === "papel" ? "Não aplicável" : formatCoverage(item.dividend_coverage_ratio),
+    ],
     ["High grade", formatPercent(paper.high_grade_pct)],
     ["Maior CRI/devedor", formatPercent(paper.max_cri_exposure_pct)],
+    [
+      "Safra / regime tributário",
+      paper.legacy_cri_cutoff_flag
+        ? LEGACY_LABELS[paper.legacy_cri_cutoff_flag] || paper.legacy_cri_cutoff_flag
+        : "Não aplicável",
+    ],
     ["Elegibilidade", item.eligibility_flag || "N/D"],
+    ["Data-base da análise", item.as_of_date || "N/D"],
   ];
   for (const [label, value] of pairs) {
     const row = document.createElement("div");
@@ -222,7 +214,48 @@ function openDetailModal(item) {
     row.append(dt, dd);
     list.appendChild(row);
   }
+  const metricSection = [];
+  const metricEntries = Object.entries(item.metrics || {});
+  if (metricEntries.length) {
+    const heading = document.createElement("h4");
+    heading.textContent = "Fontes, data-base e disponibilidade";
+    const metadata = document.createElement("dl");
+    metadata.className = "data-list";
+    for (const [key, metric] of metricEntries) {
+      const row = document.createElement("div");
+      const dt = document.createElement("dt");
+      dt.textContent = key;
+      const dd = document.createElement("dd");
+      const details = [
+        metric.source || "Fonte N/D",
+        metric.as_of_date ? `data-base: ${metric.as_of_date}` : "data-base: N/D",
+        metric.quality || "qualidade N/D",
+      ];
+      if (metric.note) details.push(metric.note);
+      dd.textContent = details.join(" · ");
+      row.append(dt, dd);
+      metadata.appendChild(row);
+    }
+    metricSection.push(heading, metadata);
+  }
+  for (const [group, status] of Object.entries(item.eligibility_details || {})) {
+    const row = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.textContent = `Filtro: ${ELIGIBILITY_GROUP_LABELS[group] || group}`;
+    const dd = document.createElement("dd");
+    const reason = item.eligibility_reasons && item.eligibility_reasons[group];
+    dd.textContent = `${ELIGIBILITY_LABELS[status] || status}${reason ? ` — ${reason}` : ""}`;
+    row.append(dt, dd);
+    list.appendChild(row);
+  }
   section.appendChild(list);
+  section.append(...metricSection);
+  if (Array.isArray(item.source_notes) && item.source_notes.length) {
+    const notes = document.createElement("p");
+    notes.className = "fii-detail-notes";
+    notes.textContent = item.source_notes.join(" ");
+    section.appendChild(notes);
+  }
   panel.append(header, section);
   detailModal.replaceChildren(panel);
   if (typeof detailModal.showModal === "function") detailModal.showModal();
@@ -253,7 +286,7 @@ function renderRows() {
     const empty = cell(
       lastQuery ? "Nenhum FII atende aos filtros selecionados." : "O snapshot de FIIs ainda não foi gerado.",
     );
-    empty.colSpan = 13;
+    empty.colSpan = 8;
     row.appendChild(empty);
     body.appendChild(row);
     return;
@@ -265,40 +298,45 @@ function renderRows() {
     const tickerCell = cell("", "ticker-badge", tooltipFor(item, "p_vp"));
     tickerCell.textContent = "";
     tickerCell.appendChild(investidor10Link(item.ticker));
+    const companyName = document.createElement("span");
+    companyName.className = "fii-asset-name";
+    companyName.textContent = item.empresa || "N/D";
+    if (item.empresa) companyName.setAttribute("title", item.empresa);
+    tickerCell.appendChild(companyName);
+    if (item.date_base_divergent) {
+      const divergence = document.createElement("span");
+      divergence.className = "badge fii-divergent";
+      divergence.textContent = "Data-base divergente";
+      divergence.setAttribute("title", (item.source_notes || []).join(" "));
+      tickerCell.appendChild(divergence);
+    }
+    if (item.preset_reference) {
+      const reference = document.createElement("span");
+      reference.className = "badge fii-reference";
+      reference.textContent = "Referência do preset";
+      tickerCell.appendChild(reference);
+    }
     row.appendChild(tickerCell);
+    row.appendChild(cell(
+      formatSharePrice(item.share_price_brl), "valuation-cell", tooltipFor(item, "share_price_brl"),
+    ));
+    row.appendChild(cell(
+      formatEquityBillions(item.equity_brl), "valuation-cell", tooltipFor(item, "equity_brl"),
+    ));
+    row.appendChild(cell(formatDecimal(item.p_vp), "fii-pvp", tooltipFor(item, "p_vp")));
+    row.appendChild(cell(
+      formatPrecisePercent(item.dividend_yield_12m_pct),
+      "valuation-cell", tooltipFor(item, "dividend_yield_12m_pct"),
+    ));
+    row.appendChild(cell(
+      formatPrecisePercent(item.variation_12m_pct),
+      "valuation-cell", tooltipFor(item, "variation_12m_pct"),
+    ));
     row.appendChild(cell(
       SEGMENT_LABELS[item.segment] || item.segment,
       "fii-segment",
       `Classe do ativo: ${item.segment}`,
     ));
-    row.appendChild(cell(formatDecimal(item.p_vp), "fii-pvp", tooltipFor(item, "p_vp")));
-    row.appendChild(cell(formatMoney(item.equity_brl), "valuation-cell", tooltipFor(item, "equity_brl")));
-    row.appendChild(cell(
-      formatMoney(item.avg_daily_volume_brl), "valuation-cell", tooltipFor(item, "avg_daily_volume_brl"),
-    ));
-    row.appendChild(cell(formatPercent(item.vacancy_pct), "valuation-cell", tooltipFor(item, "vacancy_pct")));
-    row.appendChild(cell(formatPercent(item.leverage_pct), "valuation-cell", tooltipFor(item, "leverage_pct")));
-    row.appendChild(cell(
-      formatCoverage(item.dividend_coverage_ratio), "valuation-cell", tooltipFor(item, "dividend_coverage_ratio"),
-    ));
-    row.appendChild(cell(
-      formatPercent(item.paper_metrics && item.paper_metrics.high_grade_pct),
-      "valuation-cell", tooltipFor(item, "paper.high_grade_pct"),
-    ));
-    row.appendChild(cell(
-      formatPercent(item.paper_metrics && item.paper_metrics.max_cri_exposure_pct),
-      "valuation-cell", tooltipFor(item, "paper.max_cri_exposure_pct"),
-    ));
-    row.appendChild(cell(
-      item.paper_metrics
-        ? LEGACY_LABELS[item.paper_metrics.legacy_cri_cutoff_flag] || item.paper_metrics.legacy_cri_cutoff_flag
-        : "Não aplicável",
-      "valuation-cell", tooltipFor(item, "paper.legacy_cri_cutoff_flag"),
-    ));
-
-    const flagCell = document.createElement("td");
-    flagCell.appendChild(buildEligibility(item));
-    row.appendChild(flagCell);
     row.appendChild(detailActionCell(item));
     body.appendChild(row);
   }

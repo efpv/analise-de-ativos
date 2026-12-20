@@ -154,6 +154,9 @@ def _date_base_divergent(item: FiiAnalysisItem) -> bool:
 
 def _missing_metrics(item: FiiAnalysisItem) -> list[str]:
     checks: list[tuple[str, float | int | None, bool]] = [
+        ("Valor da cota", item.share_price_brl, True),
+        ("Dividend Yield (12m)", item.dividend_yield_12m_pct, True),
+        ("Variação (12m)", item.variation_12m_pct, True),
         ("P/VP", item.p_vp, True),
         ("Patrimônio líquido", item.equity_brl, True),
         ("Liquidez diária", item.avg_daily_volume_brl, True),

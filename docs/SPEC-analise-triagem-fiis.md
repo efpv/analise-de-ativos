@@ -374,18 +374,19 @@ Quando `p_vp` ou patrimônio vierem de data-base diferente da competência geren
 
 ### 10.2 Colunas obrigatórias
 
-`Ticker`, `Segmento`, `P/VP`, `Patrimônio Líquido`, `Liquidez Diária`, `Vacância`, `Alavancagem`, `Cobertura de Renda` e `Flag de Elegibilidade`.
+`Ativos` (ticker e nome), `Valor da cota`, `Patrimônio Líquido`, `P/VP`,
+`Dividend Yield`, `Variação 12m`, `Segmento` e `Detalhes`.
 
-Colunas adicionais para papel:
-
-- `High Grade`;
-- `Maior CRI/Devedor`;
-- `Safra/Regime Tributário`.
+O botão `Detalhes` abre a análise completa do fundo: liquidez, vacância,
+inquilinos/ativos, alavancagem, cobertura de renda, elegibilidade por filtro,
+métricas de crédito e safra tributária quando aplicáveis, além de fontes,
+data-base e avisos. Cotação, DY e variação sem fonte no snapshot devem aparecer
+como `N/D`, sem estimativa.
 
 ### 10.3 Interação
 
 - ordenação por P/VP deve colocar maiores descontos primeiro;
-- ordenar por patrimônio, liquidez, vacância e alavancagem por valor crescente ou decrescente conforme coluna;
+- ordenar pelas colunas numéricas por valor crescente ou decrescente;
 - filtro ausente permanece filtrável na UI, mas deve mostrar tooltip do motivo;
 - valores monetários usam locale `pt-BR`;
 - percentuais usam vírgula como separador decimal;
