@@ -208,6 +208,7 @@ async function submitRefresh() {
   setMessage("");
   submitting = true;
   updateButtonState();
+  if (statusText) statusText.textContent = "Solicitando atualização da base de FIIs...";
 
   const headers = {
     "Content-Type": "application/json",
@@ -224,6 +225,7 @@ async function submitRefresh() {
     if (!response || !response.ok) {
       submitting = false;
       updateButtonState();
+      if (statusText) statusText.textContent = "";
       setMessage(submitErrorMessage(response && response.status));
       return;
     }
@@ -251,6 +253,7 @@ async function submitRefresh() {
   } catch (error) {
     submitting = false;
     updateButtonState();
+    if (statusText) statusText.textContent = "";
     setMessage("Não foi possível iniciar a atualização de FIIs agora. Tente novamente.");
   }
 }
