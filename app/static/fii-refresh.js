@@ -1,7 +1,7 @@
 const submitButton = document.getElementById("fii-refresh-submit");
 const scopeSelect = document.getElementById("fii-refresh-scope");
 const fullCheckbox = document.getElementById("fii-refresh-full");
-const tokenInput = document.getElementById("fii-refresh-token");
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const statusText = document.getElementById("fii-refresh-status");
 const messageText = document.getElementById("fii-refresh-message");
 const progressBar = document.getElementById("fii-refresh-progress");
@@ -192,7 +192,8 @@ async function loadCurrentExecution() {
 }
 
 function submitErrorMessage(status) {
-  if (status === 401) return "Token de operador inválido ou ausente.";
+  if (status === 401) return "Sessão expirada. Entre novamente para atualizar a base.";
+  if (status === 403) return "Proteção da sessão expirada. Atualize a página e tente novamente.";
   if (status === 409) return "Já existe uma atualização de FIIs em andamento.";
   if (status === 503) return "Atualização de FIIs indisponível no ambiente atual.";
   if (status === 400) return "Dados de atualização inválidos.";
@@ -203,14 +204,16 @@ async function submitRefresh() {
   if (submitting || activeExecution) return;
   const escopo = scopeSelect && scopeSelect.value ? String(scopeSelect.value) : "piloto";
   const modo = fullCheckbox && fullCheckbox.checked ? "completa" : "incremental";
-  const token = tokenInput && typeof tokenInput.value === "string" ? tokenInput.value.trim() : "";
 
   setMessage("");
   submitting = true;
   updateButtonState();
 
-  const headers = { "Content-Type": "application/json", Accept: "application/json" };
-  if (token) headers["X-Operator-Token"] = token;
+  const headers = {
+    "Content-Type": "application/json",
+    "X-CSRF-Token": csrfToken,
+    Accept: "application/json",
+  };
 
   try {
     const response = await fetch("/api/v1/fiis/refresh", {

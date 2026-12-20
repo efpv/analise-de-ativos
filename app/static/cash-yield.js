@@ -1,5 +1,6 @@
 const refreshButton = document.getElementById("cash-yield-refresh");
 const pilotButton = document.getElementById("cash-yield-refresh-pilot");
+const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 const statusText = document.getElementById("cash-yield-status");
 const messageText = document.getElementById("cash-yield-message");
 const body = document.getElementById("cash-yield-body");
@@ -263,7 +264,10 @@ document.querySelectorAll("[data-sort]").forEach((button) => {
 function startRefresh(scope) {
   if (refreshButton) refreshButton.disabled = true;
   if (pilotButton) pilotButton.disabled = true;
-  request(`/api/v1/cash-yield/refresh?escopo=${scope}`, { method: "POST" });
+  request(`/api/v1/cash-yield/refresh?escopo=${scope}`, {
+    method: "POST",
+    headers: { "X-CSRF-Token": csrfToken },
+  });
 }
 
 if (refreshButton) {

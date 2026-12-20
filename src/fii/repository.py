@@ -188,6 +188,13 @@ class FiiRepository:
     def _col(self, name: str):
         return self._get_client().collection(fii_collection_name(self._settings, name))
 
+    def get_auth_account(self) -> dict[str, Any] | None:
+        doc = self._col("fii_autenticacao").document("owner").get()
+        return doc.to_dict() if getattr(doc, "exists", False) else None
+
+    def create_auth_account(self, payload: dict[str, Any]) -> None:
+        self._col("fii_autenticacao").document("owner").create(payload)
+
     def get_fii(self, ticker: str) -> dict[str, Any] | None:
         doc = self._col("fiis").document(ticker.upper()).get()
         return doc.to_dict() if getattr(doc, "exists", False) else None

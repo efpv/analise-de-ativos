@@ -44,7 +44,6 @@ function harness(fetchHandler) {
     "fii-refresh-submit",
     "fii-refresh-scope",
     "fii-refresh-full",
-    "fii-refresh-token",
     "fii-refresh-status",
     "fii-refresh-message",
     "fii-refresh-progress",
@@ -70,6 +69,7 @@ function harness(fetchHandler) {
   const document = {
     visibilityState: "visible",
     getElementById: (id) => elements.get(id) || null,
+    querySelector: (selector) => selector === 'meta[name="csrf-token"]' ? { content: "csrf-test-token" } : null,
     createElement: (tag) => element(tag),
     addEventListener(name, handler) {
       documentListeners[name] = handler;
@@ -195,13 +195,14 @@ test("template contém seção aditiva, controles, segurança e cache busting", 
   assert.match(template, /<option value="universo">Universo configurado<\/option>/);
   assert.match(template, /id="fii-refresh-full"[^>]*type="checkbox"/);
   assert.match(template, /Carga completa/);
-  assert.match(template, /id="fii-refresh-token"[^>]*type="password"[^>]*autocomplete="off"/);
-  assert.doesNotMatch(template, /id="fii-refresh-token"[^>]*value=/);
+  assert.doesNotMatch(template, /fii-refresh-token|Token de operador/);
+  assert.match(template, /meta name="csrf-token"/);
   assert.match(template, /id="fii-refresh-status"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(template, /id="fii-refresh-message"[^>]*role="alert"/);
-  assert.match(template, /<script src="\/static\/fii-refresh\.js\?v=1" defer><\/script>/);
-  assert.match(template, /<script src="\/static\/cash-yield\.js\?v=13" defer><\/script>/);
-  assert.match(template, /styles\.css\?v=23/);
+  assert.match(template, /<script src="\/static\/fii-refresh\.js\?v=2" defer><\/script>/);
+  assert.match(template, /<script src="\/static\/fii-auth\.js\?v=1" defer><\/script>/);
+  assert.match(template, /<script src="\/static\/cash-yield\.js\?v=14" defer><\/script>/);
+  assert.match(template, /styles\.css\?v=24/);
 
   // Controles existentes de cash-yield preservados.
   assert.match(template, /id="cash-yield-refresh"/);
@@ -211,11 +212,11 @@ test("template contém seção aditiva, controles, segurança e cache busting", 
   assert.match(template, /Gerar lista/);
   assert.match(template, /Gerar piloto/);
 
-  // Token nunca é persistido/colocado em query string ou HTML.
-  assert.doesNotMatch(script, /localStorage|sessionStorage|document\.cookie/);
+  assert.match(template, /id="fii-auth-logout"/);
+  assert.doesNotMatch(script, /localStorage|sessionStorage|document\.cookie|X-Operator-Token/);
   assert.doesNotMatch(script, /\/api\/v1\/fiis\/refresh\?/);
   assert.match(script, /POLL_INTERVAL_MS\s*=\s*3000/);
-  assert.match(script, /X-Operator-Token/);
+  assert.match(script, /X-CSRF-Token/);
   assert.match(script, /\/api\/v1\/fiis\/execucoes\/atual/);
 });
 
@@ -331,7 +332,7 @@ test("recuperação após reload exibe resultado terminal e falhas sanitizadas",
   assert.equal(h.activeTimers().length, 0);
 });
 
-test("submit envia token apenas no header, respeita escopo/carga completa e inicia polling", async () => {
+test("submit usa sessão e proteção CSRF, respeita escopo/carga completa e inicia polling", async () => {
   let postStatus = 202;
   const h = harness((url, options) => {
     if (url === "/api/v1/fiis/execucoes/atual") {
@@ -353,7 +354,6 @@ test("submit envia token apenas no header, respeita escopo/carga completa e inic
 
   h.elements.get("fii-refresh-scope").value = "universo";
   h.elements.get("fii-refresh-full").checked = true;
-  h.elements.get("fii-refresh-token").value = "  SEGREDO_TOKEN_UI  ";
   h.elements.get("fii-refresh-submit").click();
   await flush();
   await flush();
@@ -361,9 +361,8 @@ test("submit envia token apenas no header, respeita escopo/carga completa e inic
   const post = h.fetchCalls.find((call) => call.options.method === "POST");
   assert.ok(post);
   assert.equal(post.url, "/api/v1/fiis/refresh");
-  assert.equal(post.options.headers["X-Operator-Token"], "SEGREDO_TOKEN_UI");
+  assert.equal(post.options.headers["X-CSRF-Token"], "csrf-test-token");
   assert.deepEqual(JSON.parse(post.options.body), { modo: "completa", escopo: "universo" });
-  assert.ok(h.fetchCalls.every((call) => !call.url.includes("SEGREDO_TOKEN_UI")));
   assert.equal(h.elements.get("fii-refresh-submit").disabled, true);
   assert.match(h.elements.get("fii-refresh-status").textContent, /Atualização enfileirada/);
   assert.match(h.elements.get("fii-refresh-status").textContent, /run-xyz/);
@@ -371,14 +370,12 @@ test("submit envia token apenas no header, respeita escopo/carga completa e inic
   assert.equal(h.activeTimers().length, 1);
   assert.equal(h.activeTimers()[0].delay, 3000);
 
-  h.elements.get("fii-refresh-token").value = "OUTRO_TOKEN";
-  assert.equal(h.elements.get("fii-refresh-token").value, "OUTRO_TOKEN");
   postStatus = 202;
 });
 
 test("mensagens de erro 401/409/503 são exatas e reabilitam o botão", async () => {
   const cases = [
-    [401, "Token de operador inválido ou ausente."],
+    [401, "Sessão expirada. Entre novamente para atualizar a base."],
     [409, "Já existe uma atualização de FIIs em andamento."],
     [503, "Atualização de FIIs indisponível no ambiente atual."],
   ];
@@ -391,7 +388,6 @@ test("mensagens de erro 401/409/503 são exatas e reabilitam o botão", async ()
     });
     await flush();
     await flush();
-    h.elements.get("fii-refresh-token").value = "TOKEN";
     h.elements.get("fii-refresh-submit").click();
     await flush();
     await flush();

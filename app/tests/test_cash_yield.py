@@ -16,6 +16,18 @@ from app.services.cash_yield_service import CashYieldService, evaluate, rank
 TODAY = date(2026, 6, 1)
 
 
+def _authenticated_client(monkeypatch):
+    monkeypatch.setattr(
+        routes,
+        "fii_auth_service",
+        SimpleNamespace(verify_session=lambda session: "owner"),
+    )
+    client = TestClient(app)
+    client.cookies.set("fii_session", "session-test")
+    client.cookies.set("fii_csrf", "csrf-test")
+    return client, {"X-CSRF-Token": "csrf-test"}
+
+
 def asset(ticker="AAAA3", price=10.0, dividends=None):
     return AssetData(
         ticker=ticker, empresa=f"Empresa {ticker}", preco_atual=price, dividend_yield=None,
@@ -157,7 +169,8 @@ def test_refresh_inicia_varredura_sem_bloquear(monkeypatch):
         start=lambda: started.append(True), status=lambda: (True, 1, 10, None),
     )
     monkeypatch.setattr(routes, "cash_yield_service", service)
-    response = TestClient(app).post("/api/v1/cash-yield/refresh")
+    client, headers = _authenticated_client(monkeypatch)
+    response = client.post("/api/v1/cash-yield/refresh", headers=headers)
     assert response.status_code == 202
     assert started == [True]
     assert response.json()["status"] == "calculando"
@@ -170,7 +183,8 @@ def test_refresh_piloto_usa_quatro_tickers(monkeypatch):
         start=lambda tickers=None: started.append(tickers), status=lambda: (True, 0, 4, None),
     )
     monkeypatch.setattr(routes, "cash_yield_service", service)
-    response = TestClient(app).post("/api/v1/cash-yield/refresh?escopo=piloto")
+    client, headers = _authenticated_client(monkeypatch)
+    response = client.post("/api/v1/cash-yield/refresh?escopo=piloto", headers=headers)
     assert response.status_code == 202
     assert started == [["ITUB4", "BBAS3", "WEGE3", "VALE3"]]
 
@@ -198,12 +212,17 @@ def test_pagina_cash_yield():
     assert 'id="cash-yield-refresh"' not in response.text
 
 
-def test_pagina_atualizacao_cash_yield():
+def test_pagina_atualizacao_cash_yield_mostra_cadastro_inicial(monkeypatch):
+    monkeypatch.setattr(
+        routes,
+        "fii_auth_service",
+        SimpleNamespace(has_account=lambda: False, verify_session=lambda session: None),
+    )
     response = TestClient(app).get("/gerarlista")
     assert response.status_code == 200
-    assert "<title>Atualizar Cash-yield" in response.text
-    assert 'id="cash-yield-refresh"' in response.text
-    assert 'id="cash-yield-refresh-pilot"' in response.text
+    assert "<title>Acesso à área de operações" in response.text
+    assert 'data-mode="setup"' in response.text
+    assert 'id="cash-yield-refresh"' not in response.text
 
 
 def age_cache(repository, ticker, dividends_days=0, price_days=0):

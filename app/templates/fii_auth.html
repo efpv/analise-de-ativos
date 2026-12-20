@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta id="theme-color" name="theme-color" content="#f3f7fb">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <script src="/static/theme-init.js?v=1"></script>
+  <title>Acesso à área de operações | Análise Ativos</title>
+  <link rel="stylesheet" href="/static/styles.css?v=24">
+</head>
+<body data-theme="dark">
+  <main class="app-shell auth-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Análise Ativos - início">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>
+          <span class="eyebrow">Área restrita</span>
+          <strong class="brand-title">Análise Ativos</strong>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="/fiis">FIIs</a>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema claro" title="Alternar tema">
+        <span aria-hidden="true">◐</span><span class="theme-label">Tema</span>
+      </button>
+    </header>
+
+    <section class="page-section auth-panel">
+      <div class="section-heading">
+        <p class="eyebrow">Gerenciamento da seleção</p>
+        <h1>{{ "Criar credenciais" if setup_required else "Entrar" }}</h1>
+        <p class="section-subtitle">
+          {% if setup_required %}
+          Crie a conta de usuário único para acessar a página de geração de listas.
+          O cadastro será fechado assim que a primeira conta for criada.
+          {% else %}
+          Entre com as credenciais cadastradas para continuar.
+          {% endif %}
+        </p>
+      </div>
+
+      {% if auth_error %}
+      <p class="message" role="alert">{{ auth_error }}</p>
+      {% endif %}
+      <form id="fii-auth-form" class="panel fii-auth-form" data-mode="{{ 'setup' if setup_required else 'login' }}">
+        <label for="fii-auth-username">Usuário
+          <input id="fii-auth-username" name="username" type="text" minlength="3" maxlength="40"
+                 autocomplete="username" required>
+        </label>
+        <label for="fii-auth-password">Senha
+          <input id="fii-auth-password" name="password" type="password" minlength="12" maxlength="128"
+                 autocomplete="{{ 'new-password' if setup_required else 'current-password' }}" required>
+        </label>
+        {% if setup_required %}
+        <label for="fii-auth-confirmation">Confirme a senha
+          <input id="fii-auth-confirmation" name="password_confirmation" type="password"
+                 minlength="12" maxlength="128" autocomplete="new-password" required>
+        </label>
+        {% endif %}
+        <button class="secondary-button" type="submit">{{ "Criar conta" if setup_required else "Entrar" }}</button>
+        <p id="fii-auth-message" class="message" role="alert" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+  <script src="/static/theme-toggle.js?v=1" defer></script>
+  <script src="/static/fii-auth.js?v=1" defer></script>
+</body>
+</html>

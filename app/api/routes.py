@@ -1,12 +1,14 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+import hmac
 import logging
 from pathlib import Path
 import re
+import secrets
 from typing import Any, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from google.api_core.exceptions import GoogleAPICallError
@@ -74,6 +76,7 @@ from app.schemas.fii_triage import (
     FiiTriageItem,
     FiiTriageResponse,
 )
+from app.schemas.fii_auth import FiiAuthLoginRequest, FiiAuthSetupRequest
 from app.schemas.market import MarketDataResponse
 from app.schemas.valuation import (
     ComparisonResponse,
@@ -115,6 +118,12 @@ from app.services.fii_refresh_service import (
     RefreshTriggerError,
     extract_operator_token,
 )
+from app.services.fii_auth_service import (
+    FiiAuthAlreadyInitializedError,
+    FiiAuthService,
+    FiiInvalidCredentialsError,
+    SESSION_MAX_AGE_SECONDS,
+)
 from app.services.fii_triage_service import (
     build_manual_snapshot,
     build_triage,
@@ -126,8 +135,8 @@ from app.services.ticker_service import TickerService
 from app.services.sector_peer_service import SectorPeerService
 from app.services.valuation_service import ValuationService
 from src.config import ConfigurationError, load_settings, pilot_tickers
-from src.fii.config import FiiConfigurationError
-from src.fii.repository import make_snapshot_doc_id
+from src.fii.config import FiiConfigurationError, load_fii_settings
+from src.fii.repository import FiiRepository, make_snapshot_doc_id
 from src.repositories import market_repository
 from src.transformers.ticker import normalize_ticker
 from src.utils.dates import today_b3
@@ -144,9 +153,103 @@ bank_screening_service = BankScreeningService(ticker_service)
 company_screening_service = CompanyScreeningService(ticker_service)
 fii_analysis_service = FiiAnalysisService()
 fii_refresh_service = FiiRefreshService()
+fii_auth_service = FiiAuthService(
+    repository_factory=lambda: FiiRepository(
+        load_fii_settings(resolve_adc_project=False)
+    )
+)
 news_service = NewsService()
 CASH_YIELD_LIMIT = 30
 RANKING_TICKERS = ("BBAS3", "BBSE3", "ITSA4", "PETR4", "TAEE11", "CMIG4", "TRPL4", "SAPR4")
+_FII_SESSION_COOKIE = "fii_session"
+_FII_CSRF_COOKIE = "fii_csrf"
+_FII_AUTH_UNAVAILABLE = "Autenticação indisponível no momento."
+
+
+def _secure_cookie(request: Request) -> bool:
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip()
+    return request.url.scheme == "https" or forwarded_proto == "https"
+
+
+def _set_csrf_cookie(response: Response, request: Request, csrf_token: str) -> None:
+    response.set_cookie(
+        _FII_CSRF_COOKIE,
+        csrf_token,
+        max_age=SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=_secure_cookie(request),
+        samesite="strict",
+        path="/",
+    )
+
+
+def _set_session_cookie(response: Response, request: Request, session: str) -> None:
+    response.set_cookie(
+        _FII_SESSION_COOKIE,
+        session,
+        max_age=SESSION_MAX_AGE_SECONDS,
+        httponly=True,
+        secure=_secure_cookie(request),
+        samesite="lax",
+        path="/",
+    )
+
+
+def _verify_csrf(request: Request) -> None:
+    cookie = request.cookies.get(_FII_CSRF_COOKIE, "")
+    header = request.headers.get("X-CSRF-Token", "")
+    if not cookie or not header or not hmac.compare_digest(cookie, header):
+        raise HTTPException(status_code=403, detail="Sessão inválida. Atualize a página e tente novamente.")
+
+
+def _authenticated_fii_user(request: Request) -> str | None:
+    try:
+        return fii_auth_service.verify_session(request.cookies.get(_FII_SESSION_COOKIE))
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        logger.warning(
+            "fii_autenticacao_falhou",
+            extra={"erro_tipo": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=_FII_AUTH_UNAVAILABLE) from exc
+    except Exception as exc:
+        logger.warning(
+            "fii_autenticacao_falhou",
+            extra={"erro_tipo": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=_FII_AUTH_UNAVAILABLE) from exc
+
+
+def _require_fii_auth(request: Request, *, allow_legacy_token: bool = True) -> bool:
+    """Exige sessão de usuário; mantém token antigo como transição para clientes legados."""
+    if _authenticated_fii_user(request):
+        _verify_csrf(request)
+        return True
+
+    legacy_token = extract_operator_token(request.headers) if allow_legacy_token else None
+    if allow_legacy_token:
+        try:
+            fii_refresh_service.verify_operator_token(legacy_token)
+        except FiiOperatorTokenNotConfiguredError as exc:
+            raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+        except FiiInvalidOperatorTokenError as exc:
+            raise HTTPException(
+                status_code=401,
+                detail="Token de operador inválido ou ausente.",
+            ) from exc
+        except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+            logger.warning(
+                "fii_autenticacao_falhou",
+                extra={"erro_tipo": type(exc).__name__},
+            )
+            raise HTTPException(status_code=503, detail=_FII_AUTH_UNAVAILABLE) from exc
+        except Exception as exc:
+            logger.warning(
+                "fii_autenticacao_falhou",
+                extra={"erro_tipo": type(exc).__name__},
+            )
+            raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+        return False
+    raise HTTPException(status_code=401, detail="Autenticação necessária.")
 
 
 @router.get("/api/v1/assets", response_class=FileResponse, include_in_schema=False)
@@ -348,7 +451,11 @@ def get_news(categorias: list[str] = Query(default=list(HOME_CATEGORIES))):
 
 
 @router.post("/api/v1/cash-yield/refresh", response_model=CashYieldResponse, status_code=202)
-def refresh_cash_yield(escopo: Literal["catalogo", "piloto"] = Query(default="catalogo")):
+def refresh_cash_yield(
+    request: Request,
+    escopo: Literal["catalogo", "piloto"] = Query(default="catalogo"),
+):
+    _require_fii_auth(request, allow_legacy_token=False)
     if escopo == "piloto":
         cash_yield_service.start(tickers=list(pilot_tickers()))
     else:
@@ -550,11 +657,133 @@ def cash_yield_page(request: Request):
     )
 
 
+@router.post("/api/v1/auth/setup")
+def setup_fii_owner(request: Request, payload: FiiAuthSetupRequest):
+    _verify_csrf(request)
+    password = payload.password.get_secret_value()
+    if password != payload.password_confirmation.get_secret_value():
+        raise HTTPException(status_code=422, detail="As senhas não coincidem.")
+    try:
+        session = fii_auth_service.create_account(payload.username, password)
+    except FiiAuthAlreadyInitializedError as exc:
+        raise HTTPException(status_code=409, detail="A conta já foi cadastrada.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        logger.warning(
+            "fii_autenticacao_falhou",
+            extra={"erro_tipo": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=_FII_AUTH_UNAVAILABLE) from exc
+
+    response = JSONResponse({"ok": True})
+    _set_session_cookie(response, request, session)
+    return response
+
+
+@router.post("/api/v1/auth/login")
+def login_fii_owner(request: Request, payload: FiiAuthLoginRequest):
+    _verify_csrf(request)
+    try:
+        session = fii_auth_service.login(
+            payload.username,
+            payload.password.get_secret_value(),
+        )
+    except FiiInvalidCredentialsError as exc:
+        raise HTTPException(status_code=401, detail="Usuário ou senha inválidos.") from exc
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        logger.warning(
+            "fii_autenticacao_falhou",
+            extra={"erro_tipo": type(exc).__name__},
+        )
+        raise HTTPException(status_code=503, detail=_FII_AUTH_UNAVAILABLE) from exc
+
+    response = JSONResponse({"ok": True})
+    _set_session_cookie(response, request, session)
+    return response
+
+
+@router.post("/api/v1/auth/logout")
+def logout_fii_owner(request: Request):
+    _require_fii_auth(request, allow_legacy_token=False)
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(
+        _FII_SESSION_COOKIE,
+        path="/",
+        secure=_secure_cookie(request),
+        httponly=True,
+        samesite="lax",
+    )
+    return response
+
+
 @router.get("/gerarlista", response_class=HTMLResponse)
 def cash_yield_update_page(request: Request):
-    return templates.TemplateResponse(
-        request, "cash_yield_update.html", {"ranking_enabled": settings.ranking_enabled}
-    )
+    csrf_token = request.cookies.get(_FII_CSRF_COOKIE) or secrets.token_urlsafe(32)
+    try:
+        account_exists = fii_auth_service.has_account()
+        username = (
+            fii_auth_service.verify_session(request.cookies.get(_FII_SESSION_COOKIE))
+            if account_exists
+            else None
+        )
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        logger.warning(
+            "fii_autenticacao_falhou",
+            extra={"erro_tipo": type(exc).__name__},
+        )
+        response = templates.TemplateResponse(
+            request,
+            "fii_auth.html",
+            {
+                "csrf_token": csrf_token,
+                "setup_required": False,
+                "auth_error": _FII_AUTH_UNAVAILABLE,
+            },
+            status_code=503,
+        )
+        _set_csrf_cookie(response, request, csrf_token)
+        return response
+    except Exception as exc:
+        logger.warning(
+            "fii_autenticacao_falhou",
+            extra={"erro_tipo": type(exc).__name__},
+        )
+        response = templates.TemplateResponse(
+            request,
+            "fii_auth.html",
+            {
+                "csrf_token": csrf_token,
+                "setup_required": False,
+                "auth_error": _FII_AUTH_UNAVAILABLE,
+            },
+            status_code=503,
+        )
+        _set_csrf_cookie(response, request, csrf_token)
+        return response
+
+    if not username:
+        response = templates.TemplateResponse(
+            request,
+            "fii_auth.html",
+            {
+                "csrf_token": csrf_token,
+                "setup_required": not account_exists,
+                "auth_error": None,
+            },
+        )
+    else:
+        response = templates.TemplateResponse(
+            request,
+            "cash_yield_update.html",
+            {
+                "ranking_enabled": settings.ranking_enabled,
+                "csrf_token": csrf_token,
+                "auth_username": username,
+            },
+        )
+    _set_csrf_cookie(response, request, csrf_token)
+    return response
 
 
 def _bank_screening_filter(
@@ -1459,6 +1688,7 @@ def refresh_fiis(
     modo: str | None = Query(default=None),
     escopo: str | None = Query(default=None),
 ):
+    authenticated = _require_fii_auth(request)
     raw: dict[str, Any] = {}
     if payload is not None:
         if not isinstance(payload, dict):
@@ -1472,10 +1702,10 @@ def refresh_fiis(
         parsed = FiiRefreshRequest.model_validate(raw)
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail="Dados de atualização inválidos.") from exc
-    token = extract_operator_token(request.headers)
     try:
         started = fii_refresh_service.start_refresh(
-            header_token=token,
+            header_token=extract_operator_token(request.headers),
+            authenticated=authenticated,
             modo=parsed.modo,
             escopo=parsed.escopo,
         )
@@ -1633,17 +1863,7 @@ def get_fii_triage(
 
 @router.post("/api/v1/fiis/snapshots", response_model=FiiTriageItem)
 def upsert_fii_snapshot(request: Request, payload: FiiSnapshotUpsertRequest):
-    token = extract_operator_token(request.headers)
-    try:
-        fii_refresh_service.verify_operator_token(token)
-    except FiiOperatorTokenNotConfiguredError as exc:
-        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
-    except FiiInvalidOperatorTokenError as exc:
-        raise HTTPException(
-            status_code=401, detail="Token de operador inválido ou ausente."
-        ) from exc
-    except FiiConfigurationError as exc:
-        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+    _require_fii_auth(request)
 
     norm = _fii_validate_ticker(payload.ticker)
     raw = payload.model_dump()

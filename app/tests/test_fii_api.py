@@ -318,6 +318,27 @@ def test_start_refresh_fila_thread_lock_e_runner(monkeypatch):
     assert fake.data["fii_execucoes/lock"]["status"] == "livre"
 
 
+def test_start_refresh_accepts_authenticated_session_without_legacy_token():
+    fake = FakeFiiFirestoreClient()
+    threads: list[_CapturingThread] = []
+    service = _service(
+        fake,
+        token="",
+        pipeline_runner=lambda **kwargs: {"status": "concluido"},
+        threads=threads,
+    )
+
+    started = service.start_refresh(
+        header_token=None,
+        authenticated=True,
+        modo="incremental",
+        escopo="piloto",
+    )
+
+    assert started["status"] == "enfileirado"
+    assert len(threads) == 1
+
+
 def test_thread_salva_falha_sanitizada_e_libera_lock():
     fake = FakeFiiFirestoreClient()
     threads: list[_CapturingThread] = []
