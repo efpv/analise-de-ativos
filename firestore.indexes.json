@@ -7,6 +7,37 @@
         { "fieldPath": "ticker", "order": "ASCENDING" },
         { "fieldPath": "data_com", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "fii_indicadores_mensais",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ticker", "order": "ASCENDING" },
+        { "fieldPath": "competencia", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "fii_relatorios_gerenciais",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ticker", "order": "ASCENDING" },
+        { "fieldPath": "data_publicacao", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "fii_snapshots",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "competencia", "order": "DESCENDING" },
+        { "fieldPath": "ticker", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "fii_execucoes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "iniciado_em", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

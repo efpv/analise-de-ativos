@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta id="theme-color" name="theme-color" content="#f3f7fb">
+  <script src="/static/theme-init.js?v=1"></script>
+  <title>Triagem de Risco de FIIs | Análise Ativos</title>
+  <link rel="stylesheet" href="/static/styles.css?v=24">
+</head>
+<body data-theme="dark">
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Análise Ativos - início">
+        <span class="brand-mark" aria-hidden="true">A</span>
+        <span>
+          <span class="eyebrow">Análise fundamentalista</span>
+          <strong class="brand-title">Análise Ativos</strong>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="/empresas">Empresas</a>
+        <a href="/bancos">Bancos</a>
+        <a href="/fiis">FIIs</a>
+        <a href="/fiis/triagem" aria-current="page">Triagem FIIs</a>
+        <a href="/calculadora">Calculadora</a>
+        <a href="/cash-yield">Cash-yield</a>
+        <a href="/noticias">Notícias</a>
+        <a href="/metodologia">Metodologia</a>
+      </nav>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Ativar tema claro" title="Alternar tema">
+        <span aria-hidden="true">◐</span><span class="theme-label">Tema</span>
+      </button>
+    </header>
+
+    <section class="page-section">
+      <div class="section-heading">
+        <p class="eyebrow">Fundos de Investimento Imobiliário</p>
+        <h1>Triagem de Risco de FIIs</h1>
+        <p class="section-subtitle">Alavancagem bruta e líquida, cobertura real de rendimentos e concentração de receita sobre o snapshot consolidado de cada fundo. Campos ausentes aparecem como N/D — nunca como zero.</p>
+      </div>
+
+      <p id="fii-triage-status" class="rate-label" role="status" aria-live="polite"></p>
+      <p id="fii-triage-message" class="message" role="alert" aria-live="polite"></p>
+
+      <div class="fii-chip-row" role="group" aria-label="Filtros rápidos de triagem">
+        <button id="fii-chip-desconto" class="fii-chip" type="button" aria-pressed="false" data-filter="desconto">Com desconto (P/VP &lt; 1)</button>
+        <button id="fii-chip-cobertura" class="fii-chip" type="button" aria-pressed="false" data-filter="cobertura">Cobertura &ge; 100%</button>
+        <button id="fii-chip-alerta" class="fii-chip" type="button" aria-pressed="false" data-filter="alerta">Com alerta de risco</button>
+        <label for="fii-triage-category" class="fii-category-filter">Classe
+          <select id="fii-triage-category">
+            <option value="">Todas</option>
+            <option value="tijolo">Tijolo</option>
+            <option value="papel">Papel</option>
+            <option value="hibrido">Híbrido</option>
+            <option value="desconhecido">N/D</option>
+          </select>
+        </label>
+        <button id="fii-chip-limpar" class="fii-chip fii-chip-clear" type="button">Limpar filtros</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Ticker</th>
+              <th scope="col">Classe</th>
+              <th scope="col">Competência</th>
+              <th scope="col">P/VP</th>
+              <th scope="col">Liquidez Diária</th>
+              <th scope="col">Passivo/Ativo</th>
+              <th scope="col">Dívida Líq./PL</th>
+              <th scope="col">Cobertura Caixa</th>
+              <th scope="col">Maior Inquilino</th>
+              <th scope="col">Score</th>
+              <th scope="col">Status Geral</th>
+              <th scope="col" class="table-actions-header">Histórico</th>
+            </tr>
+          </thead>
+          <tbody id="fii-triage-body">
+            <tr><td colspan="12" class="empty-state">Nenhum snapshot de FII disponível.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <dialog id="fii-triage-modal" class="fii-modal analysis-modal" aria-labelledby="fii-triage-modal-title"></dialog>
+
+      <article class="panel interpretation">
+        <h3>Regras do semáforo e limitações</h3>
+        <dl class="interpretation-list">
+          <div><dt>Alavancagem bruta</dt><dd>Passivo total ÷ ativo total. Verde até 10%; atenção até 20%; risco acima de 20%.</dd></div>
+          <div><dt>Dívida líquida/PL</dt><dd>max(0, obrigações em CRI − caixa e TVM) ÷ patrimônio líquido. Fórmula de triagem; não substitui a leitura do relatório gerencial.</dd></div>
+          <div><dt>Cobertura de caixa</dt><dd>Resultado caixa recorrente ÷ rendimento distribuído. Verde a partir de 100%; atenção entre 90% e 100%; risco abaixo de 90%.</dd></div>
+          <div><dt>Reserva acumulada</dt><dd>Verde a partir de 1,0× o rendimento mensal; atenção a partir de 0,2×; risco abaixo disso (queima de reserva).</dd></div>
+          <div><dt>Concentração</dt><dd>Sinalizada quando o maior inquilino supera 12% da receita ou quando contratos atípicos passam de 50% com menos de 15 inquilinos.</dd></div>
+          <div><dt>Dados ausentes</dt><dd>Indicadores não publicados permanecem <code>N/D</code>, com a lista de campos ausentes no histórico do ativo. Nenhum valor é estimado ou convertido em zero.</dd></div>
+          <div><dt>Elegibilidade e data-base</dt><dd>O score conta apenas grupos aplicáveis: tijolo/papel/híbrido ≥ R$ 1 bi de patrimônio líquido, liquidez média ≥ R$ 500 mil, vacância ≤ 10% e diversificação ≥ 10 ativos/inquilinos, alavancagem ≤ 30%, P/VP &lt; 1 e cobertura ≥ 100% ou critérios de crédito para papel. Exibe a competência do snapshot. BTLG11, HGLG11, XPML11 e KNRI11 são exemplos informativos.</dd></div>
+          <div><dt>Papel e safra tributária</dt><dd>Para papel, são considerados high grade ≥ 70%, exposição máxima por CRI/devedor ≤ 20% e safra até 2026, mista ou recente declarada. Não há garantia fiscal: a regra tributária está sujeita a revisão regulatória.</dd></div>
+          <div><dt>Origem</dt><dd>Leitura exclusiva de <code>fii_snapshots</code> via <code>/api/v1/fiis/triagem</code>. Nenhuma fonte externa é consultada no carregamento da página.</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. Não constitui recomendação de compra ou venda, não emite ordens e não prevê renda futura. Consulte os relatórios oficiais dos fundos antes de decidir.</footer>
+  </main>
+  <script src="/static/theme-toggle.js?v=1" defer></script>
+  <script src="/static/fii-triage.js?v=2" defer></script>
+</body>
+</html>

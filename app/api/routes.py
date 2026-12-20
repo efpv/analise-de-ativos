@@ -2,11 +2,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 import logging
 from pathlib import Path
-from typing import Literal
+import re
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from google.api_core.exceptions import GoogleAPICallError
 from google.auth.exceptions import DefaultCredentialsError
 
@@ -53,6 +55,25 @@ from app.schemas.fii_analysis import (
     FiiSegmentFilter,
     FiiSourceHealthResponse,
 )
+from app.schemas.fiis import (
+    FiiCadastroResponse,
+    FiiDetailResponse,
+    FiiExecutionResponse,
+    FiiIndicadorResponse,
+    FiiIndicadoresResponse,
+    FiiListResponse,
+    FiiRefreshAcceptedResponse,
+    FiiRefreshRequest,
+    FiiRelatoriosResponse,
+    FiiReportResponse,
+    FiiSnapshotResponse,
+)
+from app.schemas.fii_triage import (
+    FiiSnapshotUpsertRequest,
+    FiiTriageHistoricoResponse,
+    FiiTriageItem,
+    FiiTriageResponse,
+)
 from app.schemas.market import MarketDataResponse
 from app.schemas.valuation import (
     ComparisonResponse,
@@ -86,12 +107,29 @@ from app.services.fii_analysis_service import (
     presets as fii_presets,
     preset_definition,
 )
+from app.services.fii_refresh_service import (
+    FiiInvalidOperatorTokenError,
+    FiiOperatorTokenNotConfiguredError,
+    FiiRefreshService,
+    RefreshAlreadyRunningError,
+    RefreshTriggerError,
+    extract_operator_token,
+)
+from app.services.fii_triage_service import (
+    build_manual_snapshot,
+    build_triage,
+    filter_triage,
+    latest_by_ticker,
+)
 from app.services.news_service import HOME_CATEGORIES, NewsService
 from app.services.ticker_service import TickerService
 from app.services.sector_peer_service import SectorPeerService
 from app.services.valuation_service import ValuationService
 from src.config import ConfigurationError, load_settings, pilot_tickers
+from src.fii.config import FiiConfigurationError
+from src.fii.repository import make_snapshot_doc_id
 from src.repositories import market_repository
+from src.transformers.ticker import normalize_ticker
 from src.utils.dates import today_b3
 
 router = APIRouter()
@@ -105,6 +143,7 @@ cash_yield_service = CashYieldService(ticker_service)
 bank_screening_service = BankScreeningService(ticker_service)
 company_screening_service = CompanyScreeningService(ticker_service)
 fii_analysis_service = FiiAnalysisService()
+fii_refresh_service = FiiRefreshService()
 news_service = NewsService()
 CASH_YIELD_LIMIT = 30
 RANKING_TICKERS = ("BBAS3", "BBSE3", "ITSA4", "PETR4", "TAEE11", "CMIG4", "TRPL4", "SAPR4")
@@ -1312,3 +1351,434 @@ def fii_analysis_page(request: Request):
     return templates.TemplateResponse(
         request, "fii_analysis.html", {"ranking_enabled": settings.ranking_enabled}
     )
+
+
+@router.get("/fiis/triagem", response_class=HTMLResponse)
+def fii_triage_page(request: Request):
+    return templates.TemplateResponse(
+        request, "fii_triage.html", {"ranking_enabled": settings.ranking_enabled}
+    )
+
+
+# ---------------------------------------------------------------------------
+# FIIs — atualização manual e leitura da base persistida (aditivo, F3)
+# ---------------------------------------------------------------------------
+_FII_READ_UNAVAILABLE = "Não foi possível consultar a base de FIIs no momento."
+_FII_WRITE_UNAVAILABLE = "Não foi possível salvar o snapshot de FIIs no momento."
+_FII_REFRESH_UNAVAILABLE = "Atualização de FIIs indisponível no ambiente atual."
+_FII_COMPETENCIA_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+def _fii_validate_ticker(ticker: str) -> str:
+    try:
+        return normalize_ticker(ticker)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _fii_validate_competencia(value: str | None, label: str) -> str | None:
+    if value is None or not str(value).strip():
+        return None
+    cleaned = str(value).strip()
+    if not _FII_COMPETENCIA_PATTERN.fullmatch(cleaned):
+        raise HTTPException(
+            status_code=400,
+            detail=f"{label} inválida; use o formato AAAA-MM.",
+        )
+    return cleaned
+
+
+def _fii_log_read_failure(operation: str, exc: BaseException) -> None:
+    logger.warning(
+        "fii_leitura_falhou",
+        extra={"operacao": operation, "erro_tipo": type(exc).__name__},
+    )
+
+
+def _fii_cadastro_response(row: dict) -> FiiCadastroResponse:
+    data = dict(row)
+    if not isinstance(data.get("ticker"), str) or not data.get("ticker"):
+        data["ticker"] = ""
+    if not isinstance(data.get("identificadores_regulatorios"), dict):
+        data["identificadores_regulatorios"] = {}
+    if not isinstance(data.get("fontes_cadastro"), list):
+        data["fontes_cadastro"] = []
+    if not isinstance(data.get("urls_oficiais"), list):
+        data["urls_oficiais"] = []
+    if not isinstance(data.get("categoria"), str):
+        data["categoria"] = "desconhecido"
+    if not isinstance(data.get("categoria_origem"), str):
+        data["categoria_origem"] = "nao_classificado"
+    if not isinstance(data.get("categoria_override_manual"), bool):
+        data["categoria_override_manual"] = False
+    return FiiCadastroResponse.model_validate(data)
+
+
+def _fii_indicator_response(row: dict) -> FiiIndicadorResponse:
+    data = dict(row)
+    if not isinstance(data.get("campos"), dict):
+        data["campos"] = {}
+    if not isinstance(data.get("conflitos"), list):
+        data["conflitos"] = []
+    if not isinstance(data.get("avisos"), list):
+        data["avisos"] = []
+    return FiiIndicadorResponse.model_validate(data)
+
+
+def _fii_report_response(row: dict) -> FiiReportResponse:
+    # O schema descarta explicitamente qualquer texto bruto eventualmente
+    # presente no documento legado; apenas evidências curtas são expostas.
+    data = dict(row)
+    if not isinstance(data.get("extracao"), dict):
+        data["extracao"] = {}
+    if data.get("erro_mensagem") is not None:
+        text = str(data["erro_mensagem"]).replace("\r", " ").replace("\n", " ").strip()
+        data["erro_mensagem"] = text[:280] or None
+    return FiiReportResponse.model_validate(data)
+
+
+def _fii_execution_response(row: dict) -> FiiExecutionResponse:
+    data = dict(row)
+    if not isinstance(data.get("contadores"), dict):
+        data["contadores"] = {}
+    if not isinstance(data.get("fontes_status"), dict):
+        data["fontes_status"] = {}
+    if not isinstance(data.get("resultados_por_ticker"), list):
+        data["resultados_por_ticker"] = []
+    return FiiExecutionResponse.model_validate(data)
+
+
+@router.post(
+    "/api/v1/fiis/refresh",
+    response_model=FiiRefreshAcceptedResponse,
+    status_code=202,
+)
+def refresh_fiis(
+    request: Request,
+    payload: dict[str, Any] | None = Body(default=None),
+    modo: str | None = Query(default=None),
+    escopo: str | None = Query(default=None),
+):
+    raw: dict[str, Any] = {}
+    if payload is not None:
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Dados de atualização inválidos.")
+        raw.update(payload)
+    if modo is not None:
+        raw.setdefault("modo", modo)
+    if escopo is not None:
+        raw.setdefault("escopo", escopo)
+    try:
+        parsed = FiiRefreshRequest.model_validate(raw)
+    except ValidationError as exc:
+        raise HTTPException(status_code=400, detail="Dados de atualização inválidos.") from exc
+    token = extract_operator_token(request.headers)
+    try:
+        started = fii_refresh_service.start_refresh(
+            header_token=token,
+            modo=parsed.modo,
+            escopo=parsed.escopo,
+        )
+    except FiiOperatorTokenNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+    except FiiInvalidOperatorTokenError as exc:
+        raise HTTPException(
+            status_code=401, detail="Token de operador inválido ou ausente."
+        ) from exc
+    except RefreshAlreadyRunningError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Já existe uma atualização de FIIs em andamento.",
+        ) from exc
+    except (FiiConfigurationError, RefreshTriggerError) as exc:
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+    except (GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("refresh", exc)
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+    if isinstance(started, FiiRefreshAcceptedResponse):
+        return started
+    if hasattr(started, "model_dump"):
+        data = started.model_dump()
+    elif isinstance(started, dict):
+        data = started
+    else:
+        data = {"run_id": str(started)}
+    try:
+        return FiiRefreshAcceptedResponse.model_validate(data)
+    except ValidationError as exc:
+        _fii_log_read_failure("refresh", exc)
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+
+
+@router.get("/api/v1/fiis/execucoes/atual", response_model=FiiExecutionResponse | None)
+def get_current_fii_execution():
+    try:
+        row = fii_refresh_service.get_current_execution()
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("execucao_atual", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("execucao_atual", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    if not row:
+        return None
+    try:
+        return _fii_execution_response(row)
+    except Exception as exc:
+        _fii_log_read_failure("execucao_atual", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+
+
+@router.get("/api/v1/fiis/execucoes/{run_id}", response_model=FiiExecutionResponse)
+def get_fii_execution(run_id: str):
+    try:
+        row = fii_refresh_service.get_execution(run_id)
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("execucao", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("execucao", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    if not row:
+        raise HTTPException(status_code=404, detail="Execução de FIIs não encontrada.")
+    try:
+        return _fii_execution_response(row)
+    except Exception as exc:
+        _fii_log_read_failure("execucao", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+
+
+@router.get("/api/v1/fiis", response_model=FiiListResponse)
+def list_fiis(
+    categoria: str | None = Query(default=None, max_length=40),
+    situacao: str | None = Query(default=None, max_length=120),
+    limite: int = Query(default=200, ge=1, le=500),
+):
+    cleaned_categoria = (categoria or "").strip() or None
+    cleaned_situacao = (situacao or "").strip() or None
+    try:
+        rows = fii_refresh_service.list_fiis(
+            categoria=cleaned_categoria,
+            situacao=cleaned_situacao,
+            limite=limite,
+        )
+        itens = [_fii_cadastro_response(row) for row in rows]
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("listar_fiis", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("listar_fiis", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    return FiiListResponse(total=len(itens), itens=itens)
+
+
+# ---------------------------------------------------------------------------
+# FIIs — triagem de risco sobre ``fii_snapshots`` (aditivo, F4)
+# ---------------------------------------------------------------------------
+_FII_RISK_STATUSES = frozenset({"verde", "amarelo", "vermelho"})
+
+
+def _fii_triage_item(row: dict) -> FiiTriageItem:
+    return FiiTriageItem.model_validate(build_triage(row))
+
+
+def _fii_clean_status(value: str | None, label: str) -> str | None:
+    cleaned = (value or "").strip().lower() or None
+    if cleaned is not None and cleaned not in _FII_RISK_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{label} inválido; use verde, amarelo ou vermelho.",
+        )
+    return cleaned
+
+
+@router.get("/api/v1/fiis/triagem", response_model=FiiTriageResponse)
+def get_fii_triage(
+    status_alavancagem: str | None = Query(default=None),
+    status_cobertura: str | None = Query(default=None),
+    p_vp_max: float | None = Query(default=None, gt=0, le=100),
+    apenas_com_alerta: bool = Query(default=False),
+    categoria: str | None = Query(default=None, max_length=20),
+    limite: int = Query(default=500, ge=1, le=500),
+):
+    filtro_alavancagem = _fii_clean_status(status_alavancagem, "status_alavancagem")
+    filtro_cobertura = _fii_clean_status(status_cobertura, "status_cobertura")
+    filtro_categoria = (categoria or "").strip().lower() or None
+    if filtro_categoria and filtro_categoria not in {"tijolo", "papel", "hibrido", "desconhecido"}:
+        raise HTTPException(
+            status_code=400,
+            detail="categoria inválida; use tijolo, papel, hibrido ou desconhecido.",
+        )
+    try:
+        rows = fii_refresh_service.list_snapshots(limite=limite)
+        items = filter_triage(
+            latest_by_ticker(rows),
+            status_alavancagem=filtro_alavancagem,
+            status_cobertura=filtro_cobertura,
+            p_vp_max=p_vp_max,
+            apenas_com_alerta=apenas_com_alerta,
+            categoria=filtro_categoria,
+        )
+        itens = [_fii_triage_item(item) for item in items]
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("triagem", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("triagem", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    return FiiTriageResponse(total=len(itens), itens=itens)
+
+
+@router.post("/api/v1/fiis/snapshots", response_model=FiiTriageItem)
+def upsert_fii_snapshot(request: Request, payload: FiiSnapshotUpsertRequest):
+    token = extract_operator_token(request.headers)
+    try:
+        fii_refresh_service.verify_operator_token(token)
+    except FiiOperatorTokenNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+    except FiiInvalidOperatorTokenError as exc:
+        raise HTTPException(
+            status_code=401, detail="Token de operador inválido ou ausente."
+        ) from exc
+    except FiiConfigurationError as exc:
+        raise HTTPException(status_code=503, detail=_FII_REFRESH_UNAVAILABLE) from exc
+
+    norm = _fii_validate_ticker(payload.ticker)
+    raw = payload.model_dump()
+    raw.pop("fonte", None)
+    raw["ticker"] = norm
+    doc = build_manual_snapshot(
+        raw,
+        fonte=payload.fonte or "manual",
+        gerado_em=datetime.now(timezone.utc).isoformat(),
+    )
+    doc_id = make_snapshot_doc_id(norm, payload.competencia)
+    try:
+        fii_refresh_service.save_snapshot(doc_id, doc)
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("salvar_snapshot", exc)
+        raise HTTPException(status_code=503, detail=_FII_WRITE_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("salvar_snapshot", exc)
+        raise HTTPException(status_code=503, detail=_FII_WRITE_UNAVAILABLE) from exc
+    try:
+        return _fii_triage_item(doc)
+    except Exception as exc:
+        _fii_log_read_failure("salvar_snapshot", exc)
+        raise HTTPException(status_code=503, detail=_FII_WRITE_UNAVAILABLE) from exc
+
+
+@router.get(
+    "/api/v1/fiis/{ticker}/historico",
+    response_model=FiiTriageHistoricoResponse,
+)
+def get_fii_triage_history(
+    ticker: str,
+    limite: int = Query(default=24, ge=1, le=120),
+):
+    norm = _fii_validate_ticker(ticker)
+    try:
+        rows = fii_refresh_service.list_snapshot_history(norm, limite=limite)
+        itens = [_fii_triage_item(row) for row in rows]
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("historico_fii", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("historico_fii", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    return FiiTriageHistoricoResponse(ticker=norm, total=len(itens), itens=itens)
+
+
+@router.get("/api/v1/fiis/{ticker}/indicadores", response_model=FiiIndicadoresResponse)
+def get_fii_indicadores(
+    ticker: str,
+    competencia_inicio: str | None = Query(default=None),
+    competencia_fim: str | None = Query(default=None),
+    fonte: str | None = Query(default=None, max_length=80),
+):
+    norm = _fii_validate_ticker(ticker)
+    inicio = _fii_validate_competencia(competencia_inicio, "Competência inicial")
+    fim = _fii_validate_competencia(competencia_fim, "Competência final")
+    if inicio and fim and inicio > fim:
+        raise HTTPException(
+            status_code=400,
+            detail="A competência inicial não pode ser posterior à competência final.",
+        )
+    cleaned_fonte = (fonte or "").strip() or None
+    try:
+        rows = fii_refresh_service.list_indicadores(
+            norm,
+            competencia_inicio=inicio,
+            competencia_fim=fim,
+            fonte=cleaned_fonte,
+        )
+        itens = [_fii_indicator_response(row) for row in rows]
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("indicadores", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("indicadores", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    return FiiIndicadoresResponse(ticker=norm, total=len(itens), itens=itens)
+
+
+@router.get("/api/v1/fiis/{ticker}/relatorios", response_model=FiiRelatoriosResponse)
+def get_fii_relatorios(
+    ticker: str,
+    limite: int = Query(default=50, ge=1, le=200),
+):
+    norm = _fii_validate_ticker(ticker)
+    try:
+        rows = fii_refresh_service.list_relatorios(norm, limite=limite)
+        itens = [_fii_report_response(row) for row in rows]
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("relatorios", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("relatorios", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    return FiiRelatoriosResponse(ticker=norm, total=len(itens), itens=itens)
+
+
+@router.get("/api/v1/fiis/{ticker}", response_model=FiiDetailResponse)
+def get_fii_detail(ticker: str):
+    norm = _fii_validate_ticker(ticker)
+    try:
+        cadastro_row = fii_refresh_service.get_fii(norm)
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("detalhe_fii", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("detalhe_fii", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    if not cadastro_row:
+        raise HTTPException(status_code=404, detail="FII não encontrado.")
+    try:
+        cadastro = _fii_cadastro_response(cadastro_row)
+        snapshot_row = fii_refresh_service.get_latest_snapshot(norm)
+        snapshot = FiiSnapshotResponse.model_validate(snapshot_row) if snapshot_row else None
+    except (FiiConfigurationError, GoogleAPICallError, DefaultCredentialsError, OSError) as exc:
+        _fii_log_read_failure("detalhe_fii", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+    except Exception as exc:
+        _fii_log_read_failure("detalhe_fii", exc)
+        raise HTTPException(status_code=503, detail=_FII_READ_UNAVAILABLE) from exc
+
+    avisos: list[str] = []
+    if snapshot is None:
+        avisos.append("Nenhum snapshot consolidado disponível para este FII.")
+    elif snapshot.campos_revisao_necessaria:
+        avisos.append(
+            "Campos em revisão necessária: "
+            + ", ".join(snapshot.campos_revisao_necessaria)
+            + "."
+        )
+    return FiiDetailResponse(
+        ticker=norm,
+        cadastro=cadastro,
+        snapshot=snapshot,
+        avisos=avisos,
+    )
+

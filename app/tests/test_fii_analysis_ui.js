@@ -298,7 +298,7 @@ test("template e JS com ids, navegação, disclaimer e cache busting", () => {
   }
   assert.match(template, /Análise e Triagem de FIIs/);
   assert.match(template, /não constitui recomendação de compra/i);
-  assert.match(template, /styles\.css\?v=21/);
+  assert.match(template, /styles\.css\?v=23/);
   assert.match(template, /fii-analysis\.js\?v=4/);
   assert.doesNotMatch(script, /innerHTML/);
 
