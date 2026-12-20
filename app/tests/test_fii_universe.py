@@ -23,6 +23,21 @@ def test_catalogo_local_contem_fiis_piloto():
         assert catalog[ticker].categoria == "desconhecido"
 
 
+def test_universo_piloto_tem_mapeamentos_cvm_verificados():
+    settings = load_fii_settings(env={}, resolve_adc_project=False)
+    entries = resolve_universe(settings, escopo="piloto")
+
+    assert {entry.ticker: entry.cnpj for entry in entries} == {
+        "BTLG11": "11839593000109",
+        "HGLG11": "11728688000147",
+        "XPML11": "28757546000100",
+        "KNRI11": "12005956000165",
+        "TRXF11": "28548288000152",
+        "MXRF11": "97521225000125",
+    }
+    assert {entry.ticker: entry.categoria for entry in entries}["MXRF11"] == "papel"
+
+
 def test_official_configs_e_resolucao_universo(tmp_path):
     urls_file = tmp_path / "official.json"
     urls_file.write_text(

@@ -92,9 +92,9 @@ Conforme PRD §5.2:
 | `FII_TICKERS_FILE` | path | vazio | `.json` (strings ou objetos `{ticker}`) ou `.txt` (1/linha). |
 | `FII_CATALOG_PATH` | path | `data/ativos_b3.json` | Usado quando `FII_UNIVERSE_SOURCE=catalogo` (filtra `type == "FII"`). |
 | `FII_OFFICIAL_URLS_FILE` | path | vazio | JSON mapeando `ticker -> {categoria?, urls_relatorios: [...], cnpj?}` (PRD §6.3). |
-| `FII_CVM_CADASTRO_URL` | url | vazio | URL pública do cadastro/informes CVM (confirmada em F0). |
-| `FII_CVM_INF_MENSAL_URL` | url | vazio | Template/URL pública do informe mensal FII da CVM (confirmada em F0). |
-| `FII_FUNDOSNET_URL` | url | vazio | Endpoint/página pública do Fundos.NET/B3 (confirmada em F0). |
+| `FII_CVM_CADASTRO_URL` | url | vazio | URL opcional do cadastro público CVM. |
+| `FII_CVM_INF_MENSAL_URL` | url | ZIP público do ano corrente | URL CVM de informe mensal; valor vazio usa o arquivo anual corrente. |
+| `FII_FUNDOSNET_URL` | url | endpoint público | Busca de relatórios gerenciais; valor vazio usa Fundos.NET público. |
 | `FII_MARKET_PROVIDERS` | csv | vazio | Subconjunto de `brapi,yahoo,bolsai,okanebox` **após qualificação F0**. |
 | `FII_MAX_REPORTS_PER_TICKER` | int | `1` | `1..12`. Limite de PDFs novos baixados por ticker em uma execução. |
 | `FII_MAX_DOWNLOADS_PER_RUN` | int | `20` | `1..200`. Teto global de downloads de PDF por execução. |

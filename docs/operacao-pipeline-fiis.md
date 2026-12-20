@@ -71,9 +71,14 @@ token como compatibilidade temporária para clientes antigos.
   `BTLG11,HGLG11,XPML11,KNRI11,TRXF11,MXRF11`), `FII_UNIVERSE_SOURCE`
   (`piloto|cvm|catalogo|arquivo`), `FII_TICKERS_FILE`, `FII_CATALOG_PATH`,
   `FII_OFFICIAL_URLS_FILE`.
-- Fontes: `FII_CVM_CADASTRO_URL`, `FII_CVM_INF_MENSAL_URL`,
-  `FII_FUNDOSNET_URL`, `FII_MARKET_PROVIDERS` (padrão vazio; provedores só
-  após qualificação F0).
+- Fontes: `FII_CVM_CADASTRO_URL` (opcional), `FII_CVM_INF_MENSAL_URL`
+  (padrão: ZIP público da CVM do ano corrente) e `FII_FUNDOSNET_URL`
+  (padrão: endpoint público de relatórios gerenciais). Os valores podem ser
+  sobrescritos; use `off` para desativar a fonte. O piloto já possui
+  mapeamentos CNPJ revisados. `FII_OFFICIAL_URLS_FILE` complementa o CNPJ,
+  categoria e URLs de relatórios para tickers fora do piloto.
+- `FII_MARKET_PROVIDERS` permanece vazio por padrão; provedores de mercado
+  dependem de adaptadores qualificados e habilitados.
 - Limites e resiliência: `FII_MAX_REPORTS_PER_TICKER`,
   `FII_MAX_DOWNLOADS_PER_RUN`, `FII_HISTORY_MONTHS`, `FII_MAX_PDF_MB`,
   `FII_HTTP_TIMEOUT_SECONDS`, `FII_RATE_LIMIT_RPS`, `FII_MAX_RETRIES`,
@@ -260,7 +265,7 @@ página; o token fica apenas na memória da aba.
 | Cadastro inicial retorna `409` | A conta única já foi criada | Use a tela de login; cadastro adicional não é permitido. |
 | `409` | `fii_execucoes/lock` ativo dentro da validade | Aguardar a execução atual; o lock expira após `FII_STALE_RUN_SECONDS` se órfão. |
 | `GET /api/v1/fiis/*` retorna `503` | Firestore/ADC indisponível ou documento inválido | Verificar credenciais, banco, índices e logs; a mensagem pública é sanitizada. |
-| `fonte_nao_configurada` em `fontes_status` | URLs CVM/Fundos.NET/arquivo oficial ausentes | Configurar fonte ou usar `FII_OFFICIAL_URLS_FILE`. |
+| `fonte_nao_configurada` em `fontes_status` | As duas URLs CVM estão vazias/desativadas (`off`); o aviso não significa ausência de dados publicados | Reativar `FII_CVM_INF_MENSAL_URL` ou `FII_CVM_CADASTRO_URL`. Fundos.NET é independente e requer CNPJ resolvido (piloto ou `FII_OFFICIAL_URLS_FILE`). |
 | `fii_indice_ausente_fallback` | Índice composto ainda não criado | Aplicar os índices da seção 4. |
 | PDF em `revisao_necessaria`/`falha_parse` | PDF escaneado, layout não suportado ou corrompido | Revisar relatório/evidência; não há OCR nem contorno de CAPTCHA na v1. |
 | Job não inicia | Permissão `run.jobs.run` ausente ou nome/região divergentes | Conferir IAM da conta web e `FII_CLOUD_RUN_JOB_NAME`/`FII_CLOUD_RUN_REGION`. |

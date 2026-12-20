@@ -766,10 +766,8 @@ def run(
         )
         has_unavailable = any(
             bool(v.get("indisponivel"))
-            and v.get("motivo_sanitizado") != "fonte_nao_configurada"
             for v in fontes_status.values()
         )
-        # Se nenhuma fonte externa foi configurada, trata como concluído em dry_run / sem falhas reais.
         final_status = _compute_run_status(
             total_processados=sum(1 for r in resultados if r.status != "falha"),
             has_failures=has_failures,

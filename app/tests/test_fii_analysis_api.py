@@ -35,13 +35,15 @@ def seeded_snapshot():
     )
 
 
-def test_pagina_fiis_navegacao_e_disclaimer():
-    response = TestClient(app).get("/fiis")
-    assert response.status_code == 200
-    assert "Análise e Triagem de FIIs" in response.text
-    assert 'id="fii-analysis-body"' in response.text
-    assert 'href="/fiis" aria-current="page"' in response.text
-    assert "não constitui recomendação" in response.text.lower()
+def test_rota_fiis_redireciona_para_triagem():
+    response = TestClient(app).get("/fiis", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/fiis/triagem"
+
+    triage = TestClient(app).get("/fiis/triagem")
+    assert triage.status_code == 200
+    assert "Triagem de Risco de FIIs" in triage.text
+    assert 'href="/fiis/triagem" aria-current="page"' in triage.text
 
     home = TestClient(app).get("/empresas")
     assert '<a href="/fiis">FIIs</a>' in home.text

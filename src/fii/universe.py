@@ -15,6 +15,14 @@ from src.transformers.ticker import normalize_ticker
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _ALLOWED_CATEGORIES = frozenset({"tijolo", "papel", "hibrido", "outro", "desconhecido"})
 _ALLOWED_SCHEMES = frozenset({"http", "https"})
+_PILOT_METADATA: dict[str, tuple[str, CategoriaFii]] = {
+    "BTLG11": ("11839593000109", "tijolo"),
+    "HGLG11": ("11728688000147", "tijolo"),
+    "XPML11": ("28757546000100", "tijolo"),
+    "KNRI11": ("12005956000165", "hibrido"),
+    "TRXF11": ("28548288000152", "tijolo"),
+    "MXRF11": ("97521225000125", "papel"),
+}
 
 
 def _resolve_repo_path(value: str) -> Path:
@@ -226,9 +234,15 @@ def resolve_universe(
             sources.extend(base.fontes_cadastro)
         if cfg:
             sources.append("config_oficial")
+        seed = _PILOT_METADATA.get(ticker)
+        if seed:
+            sources.append("mapeamento_piloto_validado")
         if cfg and cfg.categoria:
             categoria: CategoriaFii = cfg.categoria
             categoria_origem = "config_oficial"
+        elif seed:
+            categoria = seed[1]
+            categoria_origem = "mapeamento_piloto_validado"
         elif base:
             categoria = base.categoria
             categoria_origem = base.categoria_origem
@@ -239,7 +253,7 @@ def resolve_universe(
             UniverseEntry(
                 ticker=ticker,
                 nome=base.nome if base else None,
-                cnpj=cfg.cnpj if cfg else None,
+                cnpj=(cfg.cnpj if cfg and cfg.cnpj else seed[0] if seed else None),
                 categoria=categoria,
                 categoria_origem=categoria_origem,
                 fontes_cadastro=tuple(dict.fromkeys(sources)),

@@ -8,7 +8,7 @@ import secrets
 from typing import Any, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from google.api_core.exceptions import GoogleAPICallError
@@ -1608,11 +1608,9 @@ def put_fii_preferences(payload: FiiPreferencesRequest):
     return FiiPreferencesResponse(**saved)
 
 
-@router.get("/fiis", response_class=HTMLResponse)
-def fii_analysis_page(request: Request):
-    return templates.TemplateResponse(
-        request, "fii_analysis.html", {"ranking_enabled": settings.ranking_enabled}
-    )
+@router.get("/fiis", response_class=RedirectResponse)
+def fii_page_redirect() -> RedirectResponse:
+    return RedirectResponse(url="/fiis/triagem", status_code=307)
 
 
 @router.get("/fiis/triagem", response_class=HTMLResponse)
