@@ -6,7 +6,7 @@
   <meta id="theme-color" name="theme-color" content="#f3f7fb">
   <script src="/static/theme-init.js?v=1"></script>
   <title>Atualizar Cash-yield | Análise Ativos</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20">
+  <link rel="stylesheet" href="/static/styles.css?v=23">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -47,10 +47,42 @@
         <p id="cash-yield-status" class="rate-label" role="status" aria-live="polite"></p>
         <p id="cash-yield-message" class="message" role="alert" aria-live="polite"></p>
       </article>
+
+      <article class="panel fii-refresh" data-section="fii-refresh" aria-labelledby="fii-refresh-title">
+        <h3 id="fii-refresh-title">Atualizar base de FIIs</h3>
+        <p class="section-subtitle">Atualização manual sob demanda da base de FIIs (CVM, relatórios oficiais e projeção consolidada). Nenhuma execução é agendada automaticamente.</p>
+        <div class="fii-filters">
+          <label for="fii-refresh-scope">
+            Escopo
+            <select id="fii-refresh-scope" name="escopo">
+              <option value="piloto">Piloto (6 FIIs)</option>
+              <option value="universo">Universo configurado</option>
+            </select>
+          </label>
+          <label class="fii-refresh-checkbox" for="fii-refresh-full">
+            <input id="fii-refresh-full" name="carga_completa" type="checkbox"> Carga completa (reavaliar janela histórica)
+          </label>
+          <label for="fii-refresh-token">
+            Token de operador
+            <input id="fii-refresh-token" name="operator_token" type="password" autocomplete="off" spellcheck="false" placeholder="Informe o token">
+          </label>
+          <div class="fii-filter-actions">
+            <button id="fii-refresh-submit" class="secondary-button" type="button">Atualizar base de FIIs</button>
+          </div>
+        </div>
+        <p id="fii-refresh-status" class="rate-label" role="status" aria-live="polite"></p>
+        <p id="fii-refresh-message" class="message" role="alert" aria-live="polite"></p>
+        <div class="fii-refresh-details">
+          <progress id="fii-refresh-progress" max="1" value="0" hidden></progress>
+          <ul id="fii-refresh-summary" class="fii-refresh-summary" aria-label="Resumo da última execução"></ul>
+          <ul id="fii-refresh-failures" class="fii-refresh-failures" aria-label="Falhas das fontes e por ticker"></ul>
+        </div>
+      </article>
     </section>
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. A seleção por cash-yield não constitui recomendação de compra ou venda de ativos.</footer>
   </main>
   <script src="/static/theme-toggle.js?v=1" defer></script>
   <script src="/static/cash-yield.js?v=13" defer></script>
+  <script src="/static/fii-refresh.js?v=1" defer></script>
 </body>
 </html>

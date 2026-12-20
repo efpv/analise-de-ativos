@@ -603,6 +603,7 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
   color: var(--ink);
 }
 .fii-filters input[type="checkbox"] { width: auto; min-height: 0; accent-color: var(--blue); }
+.fii-filters label.fii-refresh-checkbox { flex-direction: row; align-items: center; gap: 8px; min-height: 38px; }
 .fii-segments {
   grid-column: 1 / -1;
   display: flex;
@@ -658,6 +659,14 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
 :root[data-theme="dark"] .fii-divergent { color: var(--yellow); }
 .fii-reference-row { border-left: 3px solid var(--blue); }
 .fii-segment { font-weight: 650; }
+.fii-refresh { margin-top: 12px; }
+.fii-refresh progress { display: block; width: 100%; height: 10px; accent-color: var(--blue); }
+.fii-refresh-details { display: grid; gap: 8px; margin-top: 10px; }
+.fii-refresh-summary {
+  display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0;
+  list-style: none; color: var(--muted); font-size: 13px;
+}
+.fii-refresh-failures { margin: 0; padding-left: 18px; color: var(--red); font-size: 13px; }
 
 @media (max-width: 980px) {
   .fii-filters, .fii-paper-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -667,3 +676,38 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
   .fii-filter-actions { justify-content: stretch; }
   .fii-filter-actions button { flex: 1; }
 }
+
+/* Triagem de risco de FIIs (F4) */
+.fii-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.fii-chip {
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  color: var(--ink); padding: 7px 14px; font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.fii-chip:hover { border-color: var(--blue); }
+.fii-chip-active { background: var(--blue); border-color: var(--blue); color: #ffffff; }
+.fii-chip-clear { border-style: dashed; color: var(--muted); }
+.fii-category-filter {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--muted);
+  padding: 5px 10px 5px 14px; font-size: 13px; font-weight: 650;
+}
+.fii-category-filter select {
+  min-height: 28px; border: 0; background: transparent; color: var(--ink);
+}
+.eligibility-cell { font-weight: 800; color: var(--blue); white-space: nowrap; }
+.fii-risk {
+  display: inline-block; margin-top: 4px; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 750; letter-spacing: .01em;
+}
+.fii-risk-verde { background: rgba(35, 134, 83, .18); color: var(--green-dark); border: 1px solid rgba(35, 134, 83, .45); }
+.fii-risk-amarelo { background: rgba(228, 181, 49, .2); color: #8a6808; border: 1px solid rgba(228, 181, 49, .55); }
+.fii-risk-vermelho { background: rgba(200, 60, 60, .18); color: var(--red); border: 1px solid rgba(200, 60, 60, .5); }
+.fii-risk-indisponivel { background: var(--soft); color: var(--muted); border: 1px dashed var(--line); }
+:root[data-theme="dark"] .fii-risk-verde { color: var(--green); }
+:root[data-theme="dark"] .fii-risk-amarelo { color: var(--yellow); }
+.fii-concentration-flag { margin-left: 6px; }
+.fii-history-item { border-top: 1px solid var(--line); padding: 12px 0; }
+.fii-history-item:first-of-type { border-top: 0; }
+.fii-history-metrics { margin: 8px 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.fii-history-warning { margin: 4px 0; color: var(--orange); font-size: 13px; }

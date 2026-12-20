@@ -17,11 +17,12 @@ Páginas disponíveis (menu principal: **Empresas**, **Bancos**, **FIIs**, **Not
 - `/empresas`: Screening fundamentalista universal de empresas da B3 ("Empresas de Qualidade") com score, filtros, colunas opcionais de valuation (preço teto Bazin, cash-yield e margem de segurança), modal de detalhes e exportação.
 - `/bancos`: Screening fundamentalista de bancos da B3 (ROE, P/VP, CAGR de lucros, Dividend Yield e LPA).
 - `/fiis`: Análise e triagem de FIIs de tijolo, híbrido e papel com flag de elegibilidade calculada no servidor, avisos de `N/D`, divergência de data-base, preset ilustrativo e combinações salvas no navegador.
+- `/fiis/triagem`: Triagem de risco sobre `fii_snapshots` (alavancagem bruta e líquida, cobertura de caixa, reserva acumulada e concentração de receita), com semáforo `verde`/`amarelo`/`vermelho`, chips de filtro rápido (*P/VP < 1*, *Cobertura ≥ 100%*, *Com alerta de risco*) e modal de histórico por competência. Campos ausentes ficam explícitos como `N/D` (nunca zero).
 - `/noticias` (e `/`): Portal de notícias financeiras e de tecnologia com filtros por categoria via feeds RSS (`listaRss.txt`).
 - `/metodologia`: Critérios de avaliação, fórmulas, fontes de dados e limitações. `/como-funciona` é mantido como alias histórico.
 - `/calculadora`: Ferramenta secundária de valuation pelo Método de Bazin com gráficos e histórico.
 - `/cash-yield`: Seleção das 30 melhores ações pelo critério de cash-yield com modal de análise (ferramenta secundária, acessível a partir de Empresas).
-- `/gerarlista`: Iniciar ou atualizar varredura de cash-yield (catálogo completo ou piloto).
+- `/gerarlista`: Iniciar ou atualizar varredura de cash-yield (catálogo completo ou piloto) e atualizar manualmente a base de FIIs (piloto de 6 FIIs ou universo configurado), com progresso, última execução e recuperação após reload. A seção de FIIs exige token de operador apenas em memória e nunca agenda execuções automáticas.
 - `/ranking`: Ranking de ativos (desativado por padrão; requer `ENABLE_RANKING=true`).
 
 ## Funcionalidades
@@ -57,6 +58,8 @@ Páginas disponíveis (menu principal: **Empresas**, **Bancos**, **FIIs**, **Not
 - `GET /api/v1/bancos/screening` retorna o snapshot do screening bancário com filtros opcionais (`roe_min`, `p_vp_max`, `dy_min`, `cagr_min`, `score_min`, `somente_aprovados`) e destaques. `POST /api/v1/bancos/screening/refresh?escopo=universo|piloto` inicia a varredura em segundo plano e responde HTTP 202.
 - `GET /api/v1/empresas/screening` retorna o snapshot do screening fundamentalista universal com filtros (`setor`, `segmento`, `score_min`, `roe_min`, `roic_min`, `pl_max`, `p_vp_max`, `margem_liquida_min`, `divida_liquida_ebitda_max`, `dy_min`, `cagr_min`, `cash_yield_min`, `somente_aprovadas`, `incluir_reprovadas`, `ordenar_por`, `direcao`), resumo e facetas. Cada item inclui `preco_teto_bazin`, `margem_seguranca`, `cash_yield` e `status_valuation` (`barata`, `justa`, `cara` ou `indisponivel`), derivados do dividend yield e da taxa Bazin configurada. `POST /api/v1/empresas/screening/refresh?escopo=universo|piloto&forcar=true|false` inicia a atualização em segundo plano (HTTP 202). `GET /api/v1/empresas/screening/export?formato=csv|xlsx|pdf` exporta o conjunto filtrado e ordenado.
 - `GET /api/v1/fiis/analysis?segment=galpoes&under_nav_only=true` retorna exclusivamente o snapshot de FIIs com filtros aplicados (`segment`, `min_equity_brl`, `min_avg_daily_volume_brl`, `max_vacancy_pct`, `min_tenants_count`, `leverage`, `under_nav_only`, `min_dividend_coverage_ratio`, `min_high_grade_pct`, `max_cri_exposure_pct`, `legacy_cri`, `preset`), flag de elegibilidade, razões, metadados por métrica e avisos. O status é `vazio`, `calculando` ou `pronto`. `POST /api/v1/fiis/analysis/refresh` inicia a normalização em segundo plano (HTTP 202); `GET /api/v1/fiis/presets` lista os presets e `PUT /api/v1/fiis/preferences` aceita a combinação (`name` até 80 caracteres e `filters`) para evolução da persistência sem quebrar o contrato.
+- Pipeline de FIIs (aditivo): `POST /api/v1/fiis/refresh` inicia atualização manual assíncrona (`202`; `modo=incremental|completa`, `escopo=piloto|universo`) exigindo `X-Operator-Token` ou `Authorization: Bearer` igual a `FII_OPERATOR_TOKEN`; sem token configurado responde `503` fail-closed, token inválido `401`, execução ativa `409`. `GET /api/v1/fiis/execucoes/atual` e `GET /api/v1/fiis/execucoes/{run_id}` expõem progresso/contadores sem segredos; `GET /api/v1/fiis` lista cadastros (`categoria`, `situacao`, `limite`), `GET /api/v1/fiis/{ticker}` retorna cadastro + último snapshot + avisos, `GET /api/v1/fiis/{ticker}/indicadores` filtra a série mensal (`competencia_inicio`, `competencia_fim`, `fonte`) e `GET /api/v1/fiis/{ticker}/relatorios` lista relatórios/evidências sanitizados. Todos os GETs consultam somente o Firestore e respondem `503` sanitizado quando a base está indisponível.
+- Triagem de FIIs (aditivo): `GET /api/v1/fiis/triagem` lista o snapshot mais recente de cada FII com derivados (`passivo_sobre_ativo_pct`, `alavancagem_liquida_pl_pct`, `cobertura_caixa_pct`, `reserva_sobre_rendimento`, `flag_concentracao`), semáforos (`status_alavancagem`, `status_cobertura`, `status_reserva`, `status_geral`), `tem_alerta`, `campos_ausentes` e `avisos`; aceita `status_alavancagem`, `status_cobertura`, `p_vp_max` e `apenas_com_alerta`. `GET /api/v1/fiis/{ticker}/historico?limite=24` retorna a série de snapshots em ordem decrescente de competência. `POST /api/v1/fiis/snapshots` cria/atualiza um snapshot mensal (merge) exigindo o mesmo token de operador fail-closed do refresh (`503` sem token configurado, `401` token inválido) e devolve o item enriquecido; ausência de operando permanece `None` e nunca vira zero.
 - `GET /api/v1/comparison?tickers=ITSA4&tickers=BBAS3` compara de um a quatro ativos.
 - `GET /api/v1/market/{ticker}?inicio=2024-01-01&fim=2024-12-31` lê o histórico de cotações e proventos persistido pelo pipeline de mercado. Aceita `incluir_cotacoes=false` e `incluir_proventos=false`; sem `fim`, usa a data corrente na B3; sem `inicio`, usa `MARKET_YEARS` anos. Responde 400 para ticker/data inválidos ou intervalo acima de `MARKET_MAX_RANGE_DAYS` e 503 quando o Firestore ou o ADC estão indisponíveis.
 
@@ -100,11 +103,41 @@ python -m src.cli --incremental
   `firestore.indexes.json`; deploy, Jobs, agendamento e diagnóstico em
   `docs/operacao-pipeline-mercado.md`.
 
+## Pipeline de FIIs
+
+O pacote `src/fii/` ingere cadastro e informes da CVM, relatórios gerenciais
+oficiais em PDF (sem reter o PDF bruto) e, opcionalmente após o gate F0,
+provedores de mercado, persistindo coleções idempotentes no Firestore e a
+projeção consolidada `fii_snapshots`.
+
+```bash
+python -m src.fii.cli --incremental --escopo piloto --dry-run
+python -m src.fii.cli --incremental --escopo piloto
+python -m src.fii.cli --completa --escopo universo
+```
+
+- `--dry-run` não cria cliente Firestore nem exige ADC; o padrão de fontes de
+  mercado é vazio (`FII_MARKET_PROVIDERS=""`).
+- O disparo pela UI `/gerarlista` (`POST /api/v1/fiis/refresh`, HTTP `202`)
+  autentica com `X-Operator-Token`/`Authorization: Bearer` contra
+  `FII_OPERATOR_TOKEN` (fail-closed `503` se ausente), usa trava local +
+  Firestore (`fii_execucoes/lock`, `409` se ativa) e executa em
+  `FII_RUNNER_BACKEND=thread` (local) ou `cloud_run_job` (Cloud Run Job
+  dedicado `bazin-fii-ingest`, sem agendamento automático).
+- Endpoints de leitura aditivos: `GET /api/v1/fiis`,
+  `GET /api/v1/fiis/{ticker}`, `GET /api/v1/fiis/{ticker}/indicadores`,
+  `GET /api/v1/fiis/{ticker}/relatorios`, `GET /api/v1/fiis/execucoes/atual` e
+  `GET /api/v1/fiis/execucoes/{run_id}`. Nenhum deles faz I/O externo; falhas
+  de Firestore/ADC retornam `503` com mensagem sanitizada.
+- Variáveis, índices, Secret Manager, Job, operação local, custos e rollback em
+  [`docs/operacao-pipeline-fiis.md`](docs/operacao-pipeline-fiis.md); exemplo
+  em `.env.example`.
+
 ## Testes
 
 ```bash
 python -m pytest --cov=app --cov=src --cov-report=term-missing
-node --test app/tests/test_ranking_ui.js app/tests/test_asset_search.js app/tests/test_cash_yield_ui.js app/tests/test_bank_screening_ui.js app/tests/test_company_screening_ui.js
+node --test app/tests/test_ranking_ui.js app/tests/test_asset_search.js app/tests/test_cash_yield_ui.js app/tests/test_bank_screening_ui.js app/tests/test_company_screening_ui.js app/tests/test_fii_refresh_ui.js
 ```
 
 O histórico SQLite fica em `data/valuation_history.sqlite`, é criado automaticamente e não é versionado. A taxa padrão pode ser configurada pela variável `BAZIN_RATE`.
