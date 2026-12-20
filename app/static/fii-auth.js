@@ -1,3 +1,4 @@
+(() => {
 const authForm = document.getElementById("fii-auth-form");
 const authMessage = document.getElementById("fii-auth-message");
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
@@ -59,3 +60,4 @@ if (logoutButton) {
     }
   });
 }
+})();

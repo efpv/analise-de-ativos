@@ -6,6 +6,8 @@ const vm = require("node:vm");
 
 const template = readFileSync(join(__dirname, "..", "templates", "cash_yield_update.html"), "utf8");
 const script = readFileSync(join(__dirname, "..", "static", "fii-refresh.js"), "utf8");
+const authScript = readFileSync(join(__dirname, "..", "static", "fii-auth.js"), "utf8");
+const cashYieldScript = readFileSync(join(__dirname, "..", "static", "cash-yield.js"), "utf8");
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -199,8 +201,8 @@ test("template contém seção aditiva, controles, segurança e cache busting", 
   assert.match(template, /meta name="csrf-token"/);
   assert.match(template, /id="fii-refresh-status"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(template, /id="fii-refresh-message"[^>]*role="alert"/);
-  assert.match(template, /<script src="\/static\/fii-refresh\.js\?v=3" defer><\/script>/);
-  assert.match(template, /<script src="\/static\/fii-auth\.js\?v=1" defer><\/script>/);
+  assert.match(template, /<script src="\/static\/fii-refresh\.js\?v=4" defer><\/script>/);
+  assert.match(template, /<script src="\/static\/fii-auth\.js\?v=2" defer><\/script>/);
   assert.match(template, /<script src="\/static\/cash-yield\.js\?v=14" defer><\/script>/);
   assert.match(template, /styles\.css\?v=24/);
 
@@ -218,6 +220,10 @@ test("template contém seção aditiva, controles, segurança e cache busting", 
   assert.match(script, /POLL_INTERVAL_MS\s*=\s*3000/);
   assert.match(script, /X-CSRF-Token/);
   assert.match(script, /\/api\/v1\/fiis\/execucoes\/atual/);
+});
+
+test("scripts da página podem coexistir como scripts clássicos", () => {
+  assert.doesNotThrow(() => new vm.Script([cashYieldScript, authScript, script].join("\n")));
 });
 
 test("ao abrir recupera execução ativa, mostra progresso e faz polling até estado terminal", async () => {
