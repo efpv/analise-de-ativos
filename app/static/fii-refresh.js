@@ -1,3 +1,4 @@
+(() => {
 const submitButton = document.getElementById("fii-refresh-submit");
 const scopeSelect = document.getElementById("fii-refresh-scope");
 const fullCheckbox = document.getElementById("fii-refresh-full");
@@ -269,3 +270,4 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 }
 
 loadCurrentExecution();
+})();
