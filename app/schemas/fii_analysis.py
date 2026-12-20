@@ -56,6 +56,9 @@ class FiiAnalysisItemResponse(FiiEligibilityResponse):
     ticker: str
     empresa: str
     segment: FiiSegment
+    share_price_brl: float | None
+    dividend_yield_12m_pct: float | None
+    variation_12m_pct: float | None
     p_vp: float | None
     equity_brl: float | None
     avg_daily_volume_brl: float | None

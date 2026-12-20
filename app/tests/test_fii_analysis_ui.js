@@ -14,6 +14,9 @@ const sampleItems = [
     ticker: "BTLG11",
     empresa: "BTG Pactual Logística",
     segment: "galpoes",
+    share_price_brl: 94.5,
+    dividend_yield_12m_pct: 10.24,
+    variation_12m_pct: 2.37,
     p_vp: 0.88,
     equity_brl: 2120000000,
     avg_daily_volume_brl: 4500000,
@@ -47,6 +50,9 @@ const sampleItems = [
     ticker: "PAP11",
     empresa: "Fundo de Papel Exemplo",
     segment: "papel",
+    share_price_brl: null,
+    dividend_yield_12m_pct: null,
+    variation_12m_pct: null,
     p_vp: 0.93,
     equity_brl: 1800000000,
     avg_daily_volume_brl: 6000000,
@@ -84,6 +90,9 @@ const sampleItems = [
     ticker: "SEMDAD11",
     empresa: "Fundo Sem Dados",
     segment: "galpoes",
+    share_price_brl: null,
+    dividend_yield_12m_pct: null,
+    variation_12m_pct: null,
     p_vp: null,
     equity_brl: null,
     avg_daily_volume_brl: null,
@@ -214,9 +223,8 @@ function setup(fetchImpl, options = {}) {
 
   const sortButtons = [];
   for (const key of [
-    "ticker", "segment", "p_vp", "equity_brl", "avg_daily_volume_brl",
-    "vacancy_pct", "leverage_pct", "dividend_coverage_ratio", "high_grade_pct",
-    "max_cri_exposure_pct", "legacy_cri_cutoff_flag", "eligibility_flag",
+    "ticker", "share_price_brl", "equity_brl", "p_vp",
+    "dividend_yield_12m_pct", "variation_12m_pct", "segment",
   ]) {
     const button = makeElement();
     button.dataset.sort = key;
@@ -298,9 +306,15 @@ test("template e JS com ids, navegação, disclaimer e cache busting", () => {
   }
   assert.match(template, /Análise e Triagem de FIIs/);
   assert.match(template, /não constitui recomendação de compra/i);
-  assert.match(template, /styles\.css\?v=23/);
-  assert.match(template, /fii-analysis\.js\?v=4/);
+  assert.match(template, /styles\.css\?v=24/);
+  assert.match(template, /fii-analysis\.js\?v=5/);
   assert.doesNotMatch(script, /innerHTML/);
+  for (const header of [
+    "Ativos", "Valor da cota", "Patrimônio Líquido", "P/VP",
+    "Dividend Yield", "Variação 12m", "Segmento", "Detalhes",
+  ]) {
+    assert.match(template, new RegExp(header));
+  }
 
   for (const file of readdirSync(templatesDir).filter((name) => name.endsWith(".html"))) {
     const content = readFileSync(join(templatesDir, file), "utf8");
@@ -308,7 +322,7 @@ test("template e JS com ids, navegação, disclaimer e cache busting", () => {
   }
 });
 
-test("renderiza pt-BR, N/D, badge, flag e colunas de papel", async () => {
+test("renderiza tabela compacta, métricas financeiras, N/D e análise detalhada", async () => {
   const { elements } = setup(defaultFetch);
   await flush();
 
@@ -320,23 +334,43 @@ test("renderiza pt-BR, N/D, badge, flag e colunas de papel", async () => {
   assert.equal(tickerLink.target, "_blank");
   assert.equal(tickerLink.rel, "noopener noreferrer");
   assert.equal(textOf(body.children[0]).includes("BTLG11"), true);
+  assert.equal(body.children[0].children[0].children[1].textContent, "BTG Pactual Logística");
+  assert.equal(body.children[0].children.length, 8);
+  assert.match(body.children[0].children[1].textContent, /94,50/);
+  assert.equal(body.children[0].children[2].textContent, "2,12 B");
   assert.equal(textOf(body.children[0]).includes("0,88"), true);
-  assert.equal(textOf(body.children[0]).includes("2.120.000"), true);
-  assert.equal(textOf(body.children[0]).includes("4,2%"), true);
-  assert.equal(body.children[0].children.length, 13);
-  assert.equal(body.children[0].children[12].children[0].textContent, "Detalhes");
-  body.children[0].children[12].children[0].listeners.click({ stopPropagation() {} });
+  assert.equal(body.children[0].children[4].textContent, "10,24%");
+  assert.equal(body.children[0].children[5].textContent, "2,37%");
+  assert.equal(body.children[0].children[6].textContent, "Logístico / Indústria / Galpões");
+  assert.equal(body.children[0].children[7].children[0].textContent, "Detalhes");
+  body.children[0].children[7].children[0].listeners.click({ stopPropagation() {} });
   const modalTicker = elements.get("fii-detail-modal").children[0].children[0].children[0].children[0];
   assert.equal(modalTicker.href, "https://investidor10.com.br/fiis/btlg11/");
-  assert.equal(textOf(body.children[0]).includes("1,35x"), true);
-  assert.equal(textOf(body.children[1]).includes("78,0%"), true);
-  assert.equal(textOf(body.children[1]).includes("12,0%"), true);
-  assert.equal(textOf(body.children[1]).includes("Até 2026"), true);
-  assert.equal(textOf(body.children[1]).includes("Não aplicável"), true);
+  const detailText = textOf(elements.get("fii-detail-modal"));
+  assert.match(detailText, /Cobertura de renda/);
+  assert.match(detailText, /1,35x/);
+  assert.match(detailText, /Fontes, data-base e disponibilidade/);
+  assert.match(detailText, /Snapshot/);
+  assert.equal(body.children[1].children[1].textContent, "N/D");
   assert.equal(textOf(body.children[2]).includes("N/D"), true);
   assert.equal(textOf(body.children[2]).includes("Data-base divergente"), true);
   assert.equal(elements.get("fii-status").textContent.includes("Snapshot pronto"), true);
   assert.equal(elements.get("fii-preset-notice").hidden, true);
+});
+
+test("detalhes de fundo de papel mantêm métricas e indicam filtros não aplicáveis", async () => {
+  const { elements } = setup(defaultFetch);
+  await flush();
+  const body = elements.get("fii-analysis-body");
+  body.children[1].children[7].children[0].listeners.click({ stopPropagation() {} });
+  const detailText = textOf(elements.get("fii-detail-modal"));
+
+  assert.match(detailText, /High grade/);
+  assert.match(detailText, /78,0%/);
+  assert.match(detailText, /Maior CRI\/devedor/);
+  assert.match(detailText, /12,0%/);
+  assert.match(detailText, /Até 2026/);
+  assert.match(detailText, /Não aplicável/);
 });
 
 test("ordenação por P/VP alterna maior desconto e maior preço", async () => {

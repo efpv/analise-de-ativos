@@ -659,6 +659,26 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
 :root[data-theme="dark"] .fii-divergent { color: var(--yellow); }
 .fii-reference-row { border-left: 3px solid var(--blue); }
 .fii-segment { font-weight: 650; }
+.fii-analysis-table { min-width: 1060px; }
+.fii-analysis-table th:first-child, .fii-analysis-table td:first-child {
+  left: 0;
+  min-width: 210px;
+  width: 210px;
+}
+.fii-analysis-table th:nth-child(2), .fii-analysis-table td:nth-child(2) {
+  left: 210px;
+  min-width: 130px;
+}
+.fii-asset-name {
+  display: block;
+  max-width: 190px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.fii-detail-notes { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
 .fii-refresh { margin-top: 12px; }
 .fii-refresh progress { display: block; width: 100%; height: 10px; accent-color: var(--blue); }
 .fii-refresh-details { display: grid; gap: 8px; margin-top: 10px; }

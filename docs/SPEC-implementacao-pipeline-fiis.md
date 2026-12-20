@@ -46,8 +46,8 @@ Conforme PRD §5.2:
 5. **Conflito explícito:** valores divergentes para mesma `(ticker, competencia, campo, fonte)` ou entre fontes distintas **nunca** são fundidos nem sobrescritos silenciosamente (`RF-10`, `RNF-03`).
 6. **Idempotência:** toda escrita no Firestore usa `merge=True` via `BatchedWriter` (≤ 500 operações) e chaves determinísticas.
 7. **Sem I/O externo na leitura:** nenhum `GET /api/v1/fiis/*` chama CVM, Fundos.NET, RI ou APIs de mercado (`RNF-09`).
-8. **Fail-closed no disparo manual:** sem `FII_OPERATOR_TOKEN` configurado (ou em modo inválido), `POST /api/v1/fiis/refresh` recusa execução com `503` em vez de abrir endpoint sem autenticação (`RF-17`).
-9. **Zero segredo exposto:** logs, erros, URLs e respostas HTTP nunca contêm `FII_OPERATOR_TOKEN`, `BRAPI_API_KEY`, cabeçalhos `Authorization`, URLs autenticadas ou corpos brutos de resposta (`RNF-04`, `RNF-06`).
+8. **Área de operações autenticada:** `/gerarlista` e suas ações de escrita exigem sessão de conta única, cadastrada uma vez e persistida como hash no Firestore; cadastro adicional é recusado. `FII_OPERATOR_TOKEN` é somente uma compatibilidade transitória para clientes antigos.
+9. **Zero segredo exposto:** logs, erros, URLs e respostas HTTP nunca contêm senhas, sessões, tokens CSRF, `FII_OPERATOR_TOKEN`, `BRAPI_API_KEY`, cabeçalhos `Authorization`, URLs autenticadas ou corpos brutos de resposta (`RNF-04`, `RNF-06`).
 10. **Dry-run hermético:** `--dry-run` / `dry_run=True` não cria cliente Firestore e não exige ADC.
 
 ---
@@ -66,7 +66,7 @@ Conforme PRD §5.2:
 | D8 | Texto bruto completo do PDF **não** é persistido por padrão (`FII_STORE_FULL_TEXT=false`) — resolução padrão da decisão pendente #4 do PRD | Controla custo/armazenamento no Firestore (limite de 1 MiB/documento) e minimiza retenção de conteúdo de terceiros. Apenas metadados, `trecho_evidencia` por campo e resumo factual curto são persistidos. |
 | D9 | Limiar de confiança e revisão (decisão pendente #5 do PRD): `confianca >= 0.85` → `extraido_auto`; `0.50 <= confianca < 0.85` ou divergência → `revisao_necessaria`; ausência/ambiguidade → `ausente` (`valor=None`, `revisao_necessaria`) | Separa claramente valor auditável de dado que precisa revisão humana; projeção `fii_snapshots` ignora valores com `estado_validacao == "rejeitado"` e marca flags quando usa campo `revisao_necessaria`. |
 | D10 | Trava de execução distribuída via documento `fii_execucoes/lock` criado com transação Firestore (`create` / `STALE_RUN_TIMEOUT`) + `threading.Lock` local | Evita dois disparos simultâneos mesmo em múltiplas instâncias Cloud Run (`RF-17`). |
-| D11 | Autenticação do operador por header `X-Operator-Token` (ou `Authorization: Bearer <token>`) comparado com `hmac.compare_digest` contra `FII_OPERATOR_TOKEN`; falha fechada se token vazio | Atende `RF-17` sem introduzir banco de usuários na v1 e sem expor credencial em query string ou HTML. |
+| D11 | Área de operações com conta única no Firestore; senha armazenada com scrypt e sessão assinada em cookie `HttpOnly`, expirada em 12 horas e protegida contra CSRF. O primeiro cadastro cria o documento `fii_autenticacao/owner`; cadastros seguintes são recusados. | Permite login de usuário/senha no MVP sem credenciais em HTML/URL; a criação é atômica no Firestore. `FII_OPERATOR_TOKEN` segue apenas como compatibilidade transitória. |
 | D12 | Execução assíncrona selecionada por `FII_RUNNER_BACKEND` (`thread` local/dev ou `cloud_run_job` para nuvem). Sem agendamento automático. | Mantém o HTTP curto (`202 Accepted`, `RF-18`) e evita depender de CPU sempre ativa (`--no-cpu-throttling`) em produção. |
 | D13 | Universo CVM (`FII_CVM_CADASTRO_URL`) complementado por seed local opcional (`data/ativos_b3.json`, onde já existem **325** entradas `type == "FII"`, incluindo os 6 tickers do piloto e `ALZR11`) | Permite execução offline/piloto determinístico mesmo antes de F0 fixar URLs definitivas da CVM. |
 | D14 | Histórico inicial padrão = 1 competência recente de relatório por fundo (`FII_MAX_REPORTS_PER_TICKER=1`) + últimos 12 meses de informes estruturados quando disponíveis (`FII_HISTORY_MONTHS=12`) — proposta inicial para decisão pendente #3 do PRD | Contém custo, tempo e rate limit no piloto; configurável sem alterar código (`RF-14`). |
@@ -76,7 +76,7 @@ Conforme PRD §5.2:
 
 ## 3. Configuração
 
-`app/core/config.py` recebe apenas configurações estritamente opcionais da camada web (`FII_OPERATOR_TOKEN`, `FII_RUNNER_BACKEND`, `FII_CLOUD_RUN_JOB_NAME`, `FII_CLOUD_RUN_REGION`), ou preferencialmente `src/fii/config.py` concentra toda a leitura via `load_fii_settings(env=..., resolve_adc_project=...)` seguindo exatamente o padrão D1/D10 do pipeline de ações (sem estado global).
+`app/core/config.py` recebe apenas configurações estritamente opcionais da camada web (`FII_OPERATOR_TOKEN` legado, `FII_RUNNER_BACKEND`, `FII_CLOUD_RUN_JOB_NAME`, `FII_CLOUD_RUN_REGION`); o login de usuário único persiste no Firestore por meio de `FiiRepository`.
 
 ### 3.1 Variáveis de ambiente
 
@@ -109,7 +109,7 @@ Conforme PRD §5.2:
 | `FII_BATCH_SIZE` | int | `500` | `1..500`. Acima de 500 reduz para 500 com aviso. |
 | `FII_RUN_TIMEOUT_SECONDS` | int | `900` | `60..3600`. Limite de duração da execução (`RNF-10`). |
 | `FII_STALE_RUN_SECONDS` | int | `1200` | `> FII_RUN_TIMEOUT_SECONDS`. Idade após a qual um lock travado pode ser assumido. |
-| `FII_OPERATOR_TOKEN` | secret | vazio | Token obrigatório para `POST /api/v1/fiis/refresh`. Nunca logar. |
+| `FII_OPERATOR_TOKEN` | secret | vazio | Opcional e legado; UI usa sessão de usuário/senha. Nunca logar. |
 | `FII_RUNNER_BACKEND` | enum | `thread` | `thread` (local/dev) ou `cloud_run_job` (nuvem). |
 | `FII_CLOUD_RUN_JOB_NAME` | str | vazio | Obrigatório quando `FII_RUNNER_BACKEND=cloud_run_job`. |
 | `FII_CLOUD_RUN_REGION` | str | vazio | Obrigatório quando `FII_RUNNER_BACKEND=cloud_run_job`. |
@@ -573,7 +573,7 @@ Exit codes (paridade com pipeline de ações):
 ### 6.1 `app/services/fii_refresh_service.py`
 
 Responsabilidades:
-1. Verificação de autorização (`verify_operator_token(header_token)`) com `hmac.compare_digest` — retorna `503` se `FII_OPERATOR_TOKEN` vazio, `401` se ausente/inválido.
+1. Verificação de sessão autenticada para operações da UI; as rotas também mantêm `FII_OPERATOR_TOKEN` opcional para compatibilidade temporária com chamadas antigas.
 2. Aquisição atômica de lock (`threading.Lock` local + transação em `fii_execucoes/lock` no Firestore quando disponível):
    - Se lock ativo e `now < expira_em` → lança `RefreshAlreadyRunningError(run_id_ativo)` → HTTP **`409 Conflict`**.
    - Se lock expirado (`now >= expira_em`) → assume lock registrando `lock_expirado_substituido`.
@@ -588,7 +588,7 @@ Todos os endpoints são aditivos e **não** fazem chamadas externas no caminho d
 
 | Método | Rota | Auth | Status | Finalidade |
 |---|---|---|---|---|
-| `POST` | `/api/v1/fiis/refresh` | `X-Operator-Token` ou `Bearer` | `202`, `400`, `401`, `409`, `503` | Inicia atualização manual (`modo=incremental|completa`, `escopo=piloto|universo`). |
+| `POST` | `/api/v1/fiis/refresh` | Sessão de `/gerarlista` ou token legado | `202`, `400`, `401`, `409`, `503` | Inicia atualização manual (`modo=incremental|completa`, `escopo=piloto|universo`). |
 | `GET` | `/api/v1/fiis/execucoes/atual` | Pública (sem segredos) | `200`, `503` | Retorna estado da execução em andamento ou da última execução (recuperação após reload). |
 | `GET` | `/api/v1/fiis/execucoes/{run_id}` | Pública (sem segredos) | `200`, `404`, `503` | Detalhe e contadores de uma execução específica. |
 | `GET` | `/api/v1/fiis` | Pública | `200`, `503` | Lista cadastro mestre `fiis` (filtros: `categoria`, `situacao`, `limite`). |
@@ -647,7 +647,7 @@ Seção aditiva abaixo do card existente de Cash-yield (sem alterar IDs nem comp
 | RF-14 | `FiiSettings` / `load_fii_settings` | `test_fii_config.py` |
 | RF-15 | `contadores` + `fontes_status` + `execucao_concluida` | `test_fii_pipeline.py`, `test_fii_api.py` |
 | RF-16 | Seção em `/gerarlista` + `fii-refresh.js` | `test_fii_refresh_ui.js` (Node test) |
-| RF-17 | `FII_OPERATOR_TOKEN` (fail-closed) + lock transacional | `test_fii_api.py` (`401`, `409`, `503`) |
+| RF-17 | Sessão de usuário único + lock transacional | `test_fii_auth.py`, `test_fii_api.py` (`401`, `409`, `503`) |
 | RF-18 | `202 Accepted` + `execucoes/atual` pós-reload | `test_fii_api.py`, `test_fii_refresh_ui.js` |
 | RNF-02 | `http_client.py` (`Retry-After`, rate limit, cap) | `test_fii_http_client.py` |
 | RNF-04/06 | Sanitização de logs/erros | `test_fii_logging_sanitization.py` |
@@ -687,7 +687,7 @@ Seção aditiva abaixo do card existente de Cash-yield (sem alterar IDs nem comp
 
 - **Local:** `python -m src.fii.cli --incremental --escopo piloto --dry-run` (validação) e `python -m src.fii.cli --incremental --escopo piloto` (persistência com ADC).
 - **Nuvem (manual pela UI):**
-  - Configurar `FII_OPERATOR_TOKEN` via Secret Manager (nunca hardcoded).
+  - Fazer o primeiro cadastro em `/gerarlista` imediatamente após o deploy; a senha é persistida como hash no Firestore.
   - Preferir `FII_RUNNER_BACKEND=cloud_run_job` com Cloud Run Job dedicado (`bazin-fii-ingest`), imagem compartilhada ou com `pdfplumber`, `serviceAccount` com `roles/datastore.user` e permissão mínima `roles/run.invoker` / execução no Job (e **proibido** `roles/owner`).
   - **Não** criar Cloud Scheduler nem cron na v1.
 - **Armazenamento e cotas:** revisar cotas gratuitas atuais do Firestore no deploy (PRD RNF-01). Como `FII_STORE_FULL_TEXT=false` e o PDF não é salvo no banco, o custo concentra-se em leituras/escritas de metadados e evidências curtas.

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime, timezone
 import threading
 
@@ -18,6 +19,7 @@ from app.services.fii_analysis_service import (
     presets,
     target_segments,
 )
+from app.services.fii_data_provider import FiiDataProvider
 
 TODAY = date(2026, 12, 18)
 
@@ -128,6 +130,9 @@ def test_sem_filtros_flag_neutra_e_metrica_ausente_permanece():
     assert result[0]["eligible"] is None
     assert result[0]["eligibility_flag"] == "N/A"
     assert "Cobertura de renda" in result[0]["missing_metrics"]
+    assert "Valor da cota" in result[0]["missing_metrics"]
+    assert "Dividend Yield (12m)" in result[0]["missing_metrics"]
+    assert "Variação (12m)" in result[0]["missing_metrics"]
     assert "N/D" in missing.metrics["dividend_coverage_ratio"].note
 
 
@@ -215,6 +220,31 @@ def test_servico_estados_snapshot_e_historico(tmp_path):
     assert reloaded is not None
     assert reloaded.itens == snap.itens
     assert reloaded.source_health == snap.source_health
+
+
+def test_snapshot_round_trip_persists_quote_and_return_metrics(tmp_path):
+    source = FiiDataProvider().load().itens[0]
+    item = replace(
+        source,
+        share_price_brl=94.5,
+        dividend_yield_12m_pct=10.24,
+        variation_12m_pct=2.37,
+    )
+    snapshot = FiiAnalysisSnapshot(
+        atualizado_em=datetime.now(timezone.utc),
+        total_processados=1,
+        total=1,
+        itens=(item,),
+    )
+    repo = FiiSnapshotRepository(tmp_path / "snapshot.json", tmp_path / "historico")
+    repo.save(snapshot)
+
+    loaded = repo.load()
+
+    assert loaded is not None
+    assert loaded.itens[0].share_price_brl == 94.5
+    assert loaded.itens[0].dividend_yield_12m_pct == 10.24
+    assert loaded.itens[0].variation_12m_pct == 2.37
 
 
 def test_cache_corrompido_nao_gera_erro(tmp_path):

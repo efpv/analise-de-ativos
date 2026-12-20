@@ -109,6 +109,9 @@ def _build_item(
     metrics: dict[str, MetricSnapshot] = {
         "p_vp": _metric(p_vp, as_of_date=pvp_date),
         "equity_brl": _metric(equity_brl, as_of_date=eq_date),
+        "share_price_brl": _metric(None),
+        "dividend_yield_12m_pct": _metric(None),
+        "variation_12m_pct": _metric(None),
         "avg_daily_volume_brl": _metric(avg_daily_volume_brl),
         "vacancy_pct": _not_applicable() if segment == "papel" else _metric(vacancy_pct),
         "tenants_count": _not_applicable() if segment == "papel" else _metric(tenants_count),
@@ -149,6 +152,9 @@ def _build_item(
         source_notes=tuple(source_notes),
         empresa=empresa,
         metrics=metrics,
+        share_price_brl=None,
+        dividend_yield_12m_pct=None,
+        variation_12m_pct=None,
     )
 
 
