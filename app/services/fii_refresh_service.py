@@ -1,7 +1,7 @@
 """Coordenação da atualização manual da base de FIIs (F3).
 
 Responsabilidades:
-- verificação fail-closed do token de operador (``FII_OPERATOR_TOKEN``);
+- suporte ao token de operador legado (``FII_OPERATOR_TOKEN``);
 - trava local + distribuída no Firestore (``fii_execucoes/lock``);
 - disparo assíncrono em thread (local/dev) ou Cloud Run Job (nuvem);
 - leitura somente Firestore para os endpoints ``GET /api/v1/fiis/*``.
@@ -177,20 +177,20 @@ class FiiRefreshService:
     def start_refresh(
         self,
         *,
-        header_token: str | None,
+        header_token: str | None = None,
+        authenticated: bool = False,
         modo: str = "incremental",
         escopo: str = "piloto",
     ) -> dict[str, Any]:
-        """Valida o token, adquire a trava e dispara a execução assíncrona."""
+        """Autoriza o operador, adquire a trava e dispara a execução assíncrona."""
         if modo not in {"incremental", "completa"}:
             raise FiiConfigurationError("Modo de atualização inválido.")
         if escopo not in {"piloto", "universo"}:
             raise FiiConfigurationError("Escopo de atualização inválido.")
 
         settings = self._load_settings()
-        # Delegação explícita para permitir override/monkeypatch da verificação
-        # de autorização sem duplicar a regra fail-closed.
-        self.verify_operator_token(header_token)
+        if not authenticated:
+            self.verify_operator_token(header_token)
 
         now = self._now()
         run_id = _generate_run_id()

@@ -678,6 +678,15 @@ th[aria-sort="descending"] .sort-button::after { content: "▼"; font-size: 9px;
 }
 
 /* Triagem de risco de FIIs (F4) */
+.auth-shell { max-width: 760px; }
+.auth-panel { max-width: 560px; margin: 8vh auto 0; }
+.fii-auth-form { display: grid; gap: 14px; }
+.fii-auth-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 650; }
+.fii-auth-form input {
+  min-height: 42px; padding: 9px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface); color: var(--ink);
+}
+.fii-auth-form .message { margin: 0; }
 .fii-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
 .fii-chip {
   border: 1px solid var(--line); border-radius: 999px; background: var(--surface);

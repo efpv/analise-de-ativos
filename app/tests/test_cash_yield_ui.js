@@ -20,10 +20,12 @@ const item = {
 };
 
 function setup(data) {
+  const fetchCalls = [];
   const document = {
     body: { dataset: {} },
     getElementById: (id) => elements.get(id),
     createElement: () => element(),
+    querySelector: (selector) => selector === 'meta[name="csrf-token"]' ? { content: "csrf-test" } : null,
     querySelectorAll: () => [],
   };
   const elements = new Map();
@@ -51,12 +53,18 @@ function setup(data) {
   vm.runInNewContext(script, {
     document,
     Intl,
-    fetch: () => Promise.resolve({ ok: true, json: async () => data }),
+    fetch: (...args) => {
+      fetchCalls.push(args);
+      return Promise.resolve({ ok: true, json: async () => data });
+    },
     localStorage: { getItem: () => null, setItem: () => {} },
     setTimeout,
     clearTimeout,
   });
-  return elements.get("cash-yield-body");
+  const body = elements.get("cash-yield-body");
+  body.fetchCalls = fetchCalls;
+  body.refreshButton = elements.get("cash-yield-refresh");
+  return body;
 }
 
 function payload(itens) {
@@ -104,4 +112,15 @@ test("estado vazio ocupa as nove colunas da tabela", async () => {
 
   assert.equal(body.children[0].children.length, 1);
   assert.equal(body.children[0].children[0].colSpan, 9);
+});
+
+test("refresh envia o token CSRF da sessão", async () => {
+  const body = setup(payload([]));
+  body.refreshButton.listeners.click();
+  await flush();
+  await flush();
+
+  const refreshCall = body.fetchCalls.find(([url]) => url.includes("/refresh"));
+  assert.equal(refreshCall[1].method, "POST");
+  assert.equal(refreshCall[1].headers["X-CSRF-Token"], "csrf-test");
 });

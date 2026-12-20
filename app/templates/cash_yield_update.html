@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta id="theme-color" name="theme-color" content="#f3f7fb">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <script src="/static/theme-init.js?v=1"></script>
   <title>Atualizar Cash-yield | Análise Ativos</title>
-  <link rel="stylesheet" href="/static/styles.css?v=23">
+  <link rel="stylesheet" href="/static/styles.css?v=24">
 </head>
 <body data-theme="dark">
   <main class="app-shell">
@@ -38,6 +39,8 @@
         <h1>Gerar ou atualizar lista Cash-yield</h1>
         <p class="section-subtitle">A análise pode levar vários minutos. O resultado será salvo e ficará disponível na página Cash-yield.</p>
         <p class="section-subtitle">O catálogo analisa 376 ações e units. O piloto usa os 4 ativos de validação (ITUB4, BBAS3, WEGE3 e VALE3, configuráveis por <code>MARKET_TICKERS</code>) e substitui temporariamente a lista exibida.</p>
+        <button id="fii-auth-logout" class="secondary-button" type="button">Sair ({{ auth_username }})</button>
+        <p id="fii-auth-message" class="message" role="alert" aria-live="polite"></p>
       </div>
       <article class="panel interpretation">
         <div class="section-actions">
@@ -62,10 +65,6 @@
           <label class="fii-refresh-checkbox" for="fii-refresh-full">
             <input id="fii-refresh-full" name="carga_completa" type="checkbox"> Carga completa (reavaliar janela histórica)
           </label>
-          <label for="fii-refresh-token">
-            Token de operador
-            <input id="fii-refresh-token" name="operator_token" type="password" autocomplete="off" spellcheck="false" placeholder="Informe o token">
-          </label>
           <div class="fii-filter-actions">
             <button id="fii-refresh-submit" class="secondary-button" type="button">Atualizar base de FIIs</button>
           </div>
@@ -82,7 +81,8 @@
     <footer class="disclaimer">Esta ferramenta possui finalidade exclusivamente educacional. A seleção por cash-yield não constitui recomendação de compra ou venda de ativos.</footer>
   </main>
   <script src="/static/theme-toggle.js?v=1" defer></script>
-  <script src="/static/cash-yield.js?v=13" defer></script>
-  <script src="/static/fii-refresh.js?v=1" defer></script>
+  <script src="/static/cash-yield.js?v=14" defer></script>
+  <script src="/static/fii-auth.js?v=1" defer></script>
+  <script src="/static/fii-refresh.js?v=2" defer></script>
 </body>
 </html>

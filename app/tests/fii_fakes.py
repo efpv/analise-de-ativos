@@ -39,6 +39,14 @@ class FakeFiiDocRef:
             self._client.data[self.path] = dict(data)
         self._client.write_count += 1
 
+    def create(self, data: dict) -> None:
+        if self.path in self._client.data:
+            from google.api_core.exceptions import AlreadyExists
+
+            raise AlreadyExists("document already exists")
+        self._client.data[self.path] = dict(data)
+        self._client.write_count += 1
+
 
 class FakeFiiQuery:
     def __init__(self, client: "FakeFiiFirestoreClient", path: str) -> None:
