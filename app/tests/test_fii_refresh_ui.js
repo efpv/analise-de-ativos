@@ -199,7 +199,7 @@ test("template contém seção aditiva, controles, segurança e cache busting", 
   assert.match(template, /meta name="csrf-token"/);
   assert.match(template, /id="fii-refresh-status"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(template, /id="fii-refresh-message"[^>]*role="alert"/);
-  assert.match(template, /<script src="\/static\/fii-refresh\.js\?v=2" defer><\/script>/);
+  assert.match(template, /<script src="\/static\/fii-refresh\.js\?v=3" defer><\/script>/);
   assert.match(template, /<script src="\/static\/fii-auth\.js\?v=1" defer><\/script>/);
   assert.match(template, /<script src="\/static\/cash-yield\.js\?v=14" defer><\/script>/);
   assert.match(template, /styles\.css\?v=24/);
@@ -371,6 +371,32 @@ test("submit usa sessão e proteção CSRF, respeita escopo/carga completa e ini
   assert.equal(h.activeTimers()[0].delay, 3000);
 
   postStatus = 202;
+});
+
+test("submit informa imediatamente que a solicitação está em andamento", async () => {
+  let resolvePost;
+  const h = harness((url) => {
+    if (url === "/api/v1/fiis/execucoes/atual") {
+      return Promise.resolve(response(200, null));
+    }
+    return new Promise((resolve) => {
+      resolvePost = resolve;
+    });
+  });
+  await flush();
+  await flush();
+
+  h.elements.get("fii-refresh-submit").click();
+  assert.equal(h.elements.get("fii-refresh-submit").disabled, true);
+  assert.equal(
+    h.elements.get("fii-refresh-status").textContent,
+    "Solicitando atualização da base de FIIs...",
+  );
+
+  resolvePost(response(202, { run_id: "run-xyz" }));
+  await flush();
+  await flush();
+  assert.match(h.elements.get("fii-refresh-status").textContent, /Atualização enfileirada/);
 });
 
 test("mensagens de erro 401/409/503 são exatas e reabilitam o botão", async () => {
