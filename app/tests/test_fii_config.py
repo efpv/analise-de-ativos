@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pytest
 
 from src.fii.config import (
+    DEFAULT_CVM_INF_MENSAL_URL_TEMPLATE,
+    DEFAULT_FUNDOSNET_URL,
     FiiConfigurationError,
     fii_collection_name,
     load_fii_settings,
@@ -24,13 +28,27 @@ def test_defaults_seguros_sem_adc():
     assert settings.universe_source == "piloto"
     assert settings.market_providers == ()
     assert settings.cvm_cadastro_url == ""
-    assert settings.cvm_inf_mensal_url == ""
-    assert settings.fundosnet_url == ""
+    assert settings.cvm_inf_mensal_url == DEFAULT_CVM_INF_MENSAL_URL_TEMPLATE.format(
+        year=datetime.now(timezone.utc).year
+    )
+    assert settings.fundosnet_url == DEFAULT_FUNDOSNET_URL
     assert settings.max_reports_per_ticker == 1
     assert settings.history_months == 12
     assert settings.runner_backend == "thread"
     assert settings.store_full_text is False
     assert settings.google_cloud_project == ""
+
+
+def test_fontes_publicas_podem_ser_sobrepostas_ou_desativadas():
+    settings = load_fii_settings(
+        env={
+            "FII_CVM_INF_MENSAL_URL": "https://example.test/inf_mensal.zip",
+            "FII_FUNDOSNET_URL": "off",
+        },
+        resolve_adc_project=False,
+    )
+    assert settings.cvm_inf_mensal_url == "https://example.test/inf_mensal.zip"
+    assert settings.fundosnet_url == ""
 
 
 def test_prefixo_colecao_fallback_legado():

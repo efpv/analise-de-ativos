@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Literal, Mapping
 
 from src.transformers.ticker import normalize_ticker
@@ -21,6 +22,12 @@ UniverseSource = Literal["piloto", "cvm", "catalogo", "arquivo"]
 RunnerBackend = Literal["thread", "cloud_run_job"]
 
 DEFAULT_PILOT_TICKERS = "BTLG11,HGLG11,XPML11,KNRI11,TRXF11,MXRF11"
+DEFAULT_CVM_INF_MENSAL_URL_TEMPLATE = (
+    "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_{year}.zip"
+)
+DEFAULT_FUNDOSNET_URL = (
+    "https://fnet.bmfbovespa.com.br/fnet/publico/pesquisarGerenciadorDocumentosDados"
+)
 ALLOWED_UNIVERSE_SOURCES = frozenset({"piloto", "cvm", "catalogo", "arquivo"})
 ALLOWED_RUNNER_BACKENDS = frozenset({"thread", "cloud_run_job"})
 ALLOWED_MARKET_PROVIDERS = frozenset({"brapi", "yahoo", "bolsai", "okanebox"})
@@ -135,6 +142,13 @@ def _parse_market_providers(raw: str) -> tuple[str, ...]:
             seen.add(name)
             providers.append(name)
     return tuple(providers)
+
+
+def _source_url(env: Mapping[str, str], key: str, default: str) -> str:
+    value = (env.get(key) or "").strip()
+    if value.lower() in {"off", "disabled"}:
+        return ""
+    return value or default
 
 
 def _resolve_project(env: Mapping[str, str], resolve_adc_project: bool) -> str:
@@ -252,6 +266,7 @@ def load_fii_settings(
         (source.get("FII_FIRESTORE_PREFIX") or "").strip()
         or (source.get("FIRESTORE_PREFIX") or "").strip()
     )
+    current_year = datetime.now(timezone.utc).year
 
     return FiiSettings(
         pilot_tickers=pilot_tickers,
@@ -261,8 +276,12 @@ def load_fii_settings(
         or "data/ativos_b3.json",
         official_urls_file=(source.get("FII_OFFICIAL_URLS_FILE") or "").strip(),
         cvm_cadastro_url=(source.get("FII_CVM_CADASTRO_URL") or "").strip(),
-        cvm_inf_mensal_url=(source.get("FII_CVM_INF_MENSAL_URL") or "").strip(),
-        fundosnet_url=(source.get("FII_FUNDOSNET_URL") or "").strip(),
+        cvm_inf_mensal_url=_source_url(
+            source,
+            "FII_CVM_INF_MENSAL_URL",
+            DEFAULT_CVM_INF_MENSAL_URL_TEMPLATE.format(year=current_year),
+        ),
+        fundosnet_url=_source_url(source, "FII_FUNDOSNET_URL", DEFAULT_FUNDOSNET_URL),
         market_providers=market_providers,
         max_reports_per_ticker=max_reports_per_ticker,
         max_downloads_per_run=max_downloads_per_run,

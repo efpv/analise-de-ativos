@@ -2,12 +2,12 @@
 
 **Versão:** 1.0
 **Data:** 2026-12-19
-**Status:** Proposta para implementação
+**Status:** Substituída na interface pelo fluxo de triagem operacional
 **Repositório:** `developer/analise-de-ativos`
 **Documento de origem:** [`tarefa.md`](tarefa.md)
 **Regras locais:** [`AGENTS.md`](../AGENTS.md) e [`../../AGENTS.md`](../../../AGENTS.md)
 
-> Esta SPEC descreve a implementação da tela de triagem de Fundos de Investimento Imobiliário (FIIs). A entrega deve ser aditiva: não altera valuation, ranking, cash-yield, screenings existentes nem contratos atuais da API.
+> Documento histórico da tela antiga de análise de FIIs. A interface foi removida e `/fiis` agora redireciona para `/fiis/triagem`, que usa os snapshots operacionais. Os endpoints desta SPEC permanecem somente por compatibilidade e não são consumidos pela interface atual.
 
 ---
 

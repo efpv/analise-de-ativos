@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -40,10 +41,15 @@ _CVM_ZIP = build_zip(
 )
 
 
-def _mock_http() -> SafeHttpClient:
+def _mock_http(request_urls: list[str] | None = None) -> SafeHttpClient:
     def handler(request: httpx.Request) -> httpx.Response:
-        if "inf_mensal" in str(request.url):
+        url = str(request.url)
+        if request_urls is not None:
+            request_urls.append(url)
+        if "inf_mensal" in url:
             return httpx.Response(200, content=_CVM_ZIP)
+        if "pesquisarGerenciadorDocumentosDados" in url:
+            return httpx.Response(200, json={"data": []})
         return httpx.Response(404)
 
     return SafeHttpClient(client=httpx.Client(transport=httpx.MockTransport(handler)))
@@ -76,6 +82,31 @@ def test_dry_run_nao_cria_cliente_firestore(monkeypatch):
     assert summary.status == "concluido"
     assert summary.processados == 2
     assert summary.dry_run is True
+
+
+def test_fontes_publicas_padrao_geram_indicadores_e_snapshots():
+    settings = load_fii_settings(env={}, resolve_adc_project=False)
+    fake = FakeFiiFirestoreClient()
+    request_urls: list[str] = []
+
+    summary = pipeline.run(
+        tickers=("BTLG11", "MXRF11"),
+        settings=settings,
+        client=fake,
+        http_client=_mock_http(request_urls),
+        run_id="public-sources-default",
+    )
+
+    assert summary.status == "concluido"
+    assert summary.contadores["novos"] == 2
+    assert summary.contadores["downloads"] == 0
+    assert "https://dados.cvm.gov.br/dados/FII/DOC/INF_MENSAL/DADOS/inf_mensal_fii_" in (
+        request_urls[0]
+    )
+    assert any("cnpjFundo=11839593000109" in url for url in request_urls)
+    assert any("cnpjFundo=97521225000125" in url for url in request_urls)
+    assert "fii_snapshots/BTLG11_2026_11" in fake.data
+    assert "fii_snapshots/MXRF11_2026_11" in fake.data
 
 
 def test_reexecucao_idempotente_e_preserva_override_manual(tmp_path):
@@ -163,8 +194,7 @@ def test_falha_provedor_nao_interrompe_lote_e_nao_expoe_token(caplog):
 
 
 def test_cli_exit_codes(monkeypatch):
-    monkeypatch.delenv("FII_CVM_INF_MENSAL_URL", raising=False)
-    monkeypatch.delenv("FII_CVM_CADASTRO_URL", raising=False)
+    monkeypatch.setattr(cli, "run", lambda **kwargs: SimpleNamespace(status="concluido"))
 
     assert cli.main(["--dry-run", "--tickers", "BTLG11,MXRF11"]) == 0
     assert cli.main(["--dry-run", "--tickers", "INVALIDO!"]) == 2
@@ -174,3 +204,22 @@ def test_cli_exit_codes(monkeypatch):
 
     monkeypatch.setattr(cli, "run", _raise_kb)
     assert cli.main(["--dry-run", "--tickers", "BTLG11"]) == 1
+
+
+def test_fontes_desativadas_nao_resultam_em_conclusao_falsa():
+    settings = load_fii_settings(
+        env={"FII_CVM_INF_MENSAL_URL": "off", "FII_FUNDOSNET_URL": "off"},
+        resolve_adc_project=False,
+    )
+    summary = pipeline.run(
+        tickers=("BTLG11",),
+        settings=settings,
+        http_client=_mock_http(),
+        dry_run=True,
+    )
+
+    assert summary.status == "concluido_parcial"
+    assert summary.contadores["processados_docs"] == 0
+    assert summary.fontes_status["cvm_inf_mensal"]["motivo_sanitizado"] == (
+        "fonte_nao_configurada"
+    )
