@@ -178,6 +178,25 @@ def load_official_configs(path: str | Path | None) -> dict[str, OfficialTickerCo
     return configs
 
 
+def resolve_default_category(
+    ticker: str,
+    *,
+    official_configs: Mapping[str, OfficialTickerConfig] | None = None,
+) -> tuple[CategoriaFii, str] | None:
+    """Retorna categoria e origem locais (config oficial > piloto validado)."""
+    try:
+        norm = normalize_ticker(ticker)
+    except ValueError:
+        return None
+    cfg = (official_configs or {}).get(norm)
+    if cfg and cfg.categoria:
+        return cfg.categoria, "config_oficial"
+    seed = _PILOT_METADATA.get(norm)
+    if seed:
+        return seed[1], "mapeamento_piloto_validado"
+    return None
+
+
 def resolve_universe(
     settings: FiiSettings,
     *,

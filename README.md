@@ -153,6 +153,13 @@ O histórico SQLite fica em `data/valuation_history.sqlite`, é criado automatic
 
 > Registro das alterações do projeto. Entradas mais recentes primeiro.
 
+### 2026-12-21 — Corrigir N/D na triagem de FIIs
+
+- **Corrigido**: a projeção de `fii_snapshots` agora persiste `categoria` (cadastro/configuração) e `segmento` (informativo), sem derivar classe de `Segmento_Atuacao` da CVM; `alavancagem_liquida_pl_pct` é limitada a zero quando caixa/TVM supera obrigações em CRI.
+- **Adicionado**: enriquecimento somente leitura de snapshots legados com cadastro `fiis/{ticker}` e indicadores da mesma competência, sem escrever no Firestore e preservando `None` para dados ausentes.
+- **Corrigido**: filtro de classe na UI da triagem agora compõe com os chips de desconto, cobertura e alerta, sem ocultar registros `N/D` indevidamente; cache busting atualizado para `fii-triage.js?v=3`.
+- **Documentação**: operação do pipeline de FIIs atualizada com o enriquecimento de leitura e os limites de fontes externas.
+
 ### 2026-12-20 — Complementar P/VP de FIIs com mercado
 
 - **Adicionado**: adaptadores BRAPI e Bolsai para preços com data de referência, com proveniência por campo e validação de competência.

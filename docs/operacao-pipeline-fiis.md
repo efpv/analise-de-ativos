@@ -340,3 +340,20 @@ opcionais, exceto `ticker` e `competencia`), exige uma sessão autenticada de
 grava com `merge=True` via repositório.
 `origem_projecao` fica `manual_snapshot_v1` e `fontes_por_campo` registra
 `derivado:<fonte>` para métricas calculadas.
+
+### Enriquecimento somente leitura e classe do FII
+
+- A projeção persiste `categoria` (cadastro/configuração) e `segmento`
+  (informativo) no snapshot; `categoria` nunca é inferida de
+  `Segmento_Atuacao` da CVM.
+- Snapshots legados sem `categoria` ou sem campos regulatórios são completados
+  em memória na leitura, a partir de `fiis/{ticker}` e de
+  `fii_indicadores_mensais` da mesma competência, usando o mesmo `projector`.
+  Nenhuma escrita é feita no Firestore e lacunas sem fonte permanecem `None`
+  (`N/D` na UI).
+- `alavancagem_liquida_pl_pct` usa `max(0, obrigacoes_cri - caixa_tvm)` também
+  na projeção, alinhada à triagem.
+- Campos sem fonte oficial gratuita na mesma competência (por exemplo liquidez
+  média diária e P/VP sem preço de mercado permitido no mês) continuam `N/D`;
+  cobertura de caixa e concentração dependem de extração dos relatórios
+  gerenciais ou de snapshot manual.

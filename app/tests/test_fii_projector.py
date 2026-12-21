@@ -102,6 +102,38 @@ def test_pvp_derivado_com_preco_e_valor_patrimonial_da_mesma_competencia():
     )
 
 
+def test_categoria_segmento_persistidos_e_alavancagem_liquida_limitada_a_zero():
+    monthly = [
+        {
+            "fonte": "cvm_inf_mensal",
+            "campos": {
+                "patrimonio_liquido": _obs(1000.0, "cvm_inf_mensal"),
+                "ativo_total": _obs(1200.0, "cvm_inf_mensal"),
+                "passivo_total": _obs(200.0, "cvm_inf_mensal"),
+                "obrigacoes_cri": _obs(50.0, "cvm_inf_mensal"),
+                "caixa_tvm": _obs(150.0, "cvm_inf_mensal"),
+            },
+        }
+    ]
+
+    snap = build_snapshot(
+        "MXRF11",
+        "2026-11",
+        monthly,
+        categoria="Papel",
+        segmento="Logística",
+    )
+
+    assert snap["categoria"] == "papel"
+    assert snap["segmento"] == "Logística"
+    assert snap["alavancagem_liquida_pl_pct"] == 0.0
+    assert snap["passivo_sobre_ativo_pct"] == round((200.0 / 1200.0) * 100.0, 4)
+
+    sem_categoria = build_snapshot("MXRF11", "2026-11", monthly)
+    assert sem_categoria["categoria"] is None
+    assert sem_categoria["segmento"] is None
+
+
 def test_pvp_nao_sobrescreve_fonte_nao_qualificada_ou_nav_nao_cvm():
     monthly = [
         {

@@ -161,13 +161,15 @@ function rowFor(item) {
 }
 
 function matches(item, filter) {
+  if (activeCategory && (item.categoria || "desconhecido") !== activeCategory) {
+    return false;
+  }
   if (filter === "desconto") {
     const pVp = finite(item.p_vp);
     return pVp !== null && pVp < 1;
   }
   if (filter === "cobertura") return item.status_cobertura === "verde";
   if (filter === "alerta") return item.tem_alerta === true;
-  if (activeCategory && (item.categoria || "desconhecido") !== activeCategory) return false;
   return true;
 }
 
