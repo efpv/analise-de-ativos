@@ -16,7 +16,7 @@ from src.fii.models import FieldObservation
 
 REGULATORY_PRECEDENCE = ("cvm_inf_mensal", "ri_pdf", "fundosnet_pdf")
 REPORT_PRECEDENCE = ("ri_pdf", "fundosnet_pdf", "cvm_inf_mensal")
-DEFAULT_MARKET_PRECEDENCE = ("brapi", "yahoo", "bolsai", "okanebox")
+DEFAULT_MARKET_PRECEDENCE = ("brapi", "bolsai")
 
 REGULATORY_FIELDS = frozenset(
     {
@@ -61,14 +61,20 @@ MARKET_FIELDS = frozenset(
 SNAPSHOT_NUMERIC_FIELDS = tuple(sorted(REGULATORY_FIELDS | REPORT_FIELDS | MARKET_FIELDS))
 
 
-def _precedence_for(field: str, market_providers: tuple[str, ...]) -> tuple[str, ...]:
-    market = market_providers or DEFAULT_MARKET_PRECEDENCE
+def _precedence_for(
+    field: str, market_providers: tuple[str, ...] | None
+) -> tuple[str, ...]:
+    market = (
+        DEFAULT_MARKET_PRECEDENCE
+        if market_providers is None
+        else market_providers
+    )
     if field in REGULATORY_FIELDS:
         return REGULATORY_PRECEDENCE + tuple(p for p in market if p not in REGULATORY_PRECEDENCE)
     if field in REPORT_FIELDS:
         return REPORT_PRECEDENCE + tuple(p for p in market if p not in REPORT_PRECEDENCE)
     if field in MARKET_FIELDS:
-        return market + tuple(p for p in REPORT_PRECEDENCE if p not in market)
+        return market
     return REGULATORY_PRECEDENCE + market
 
 
@@ -76,10 +82,14 @@ def _pick_observation(
     docs_by_source: Mapping[str, Mapping[str, object]],
     field: str,
     precedence: tuple[str, ...],
+    *,
+    strict_sources: bool = False,
 ) -> tuple[str | None, FieldObservation | None]:
-    ordered_sources = list(precedence) + [
-        src for src in sorted(docs_by_source.keys()) if src not in precedence
-    ]
+    ordered_sources = list(precedence)
+    if not strict_sources:
+        ordered_sources.extend(
+            src for src in sorted(docs_by_source.keys()) if src not in precedence
+        )
     for source in ordered_sources:
         doc = docs_by_source.get(source)
         if not doc:
@@ -103,7 +113,7 @@ def build_snapshot(
     competencia: str,
     monthly_docs: Sequence[Mapping[str, object]],
     *,
-    market_providers: tuple[str, ...] = (),
+    market_providers: tuple[str, ...] | None = None,
     gerado_em: str | None = None,
 ) -> dict[str, object]:
     """Deriva um documento ``fii_snapshots/{ticker}_{YYYY}_{MM}`` sem inventar zeros."""
@@ -126,6 +136,7 @@ def build_snapshot(
             docs_by_source,
             field,
             _precedence_for(field, market_providers),
+            strict_sources=field in MARKET_FIELDS,
         )
         if source is None or obs is None:
             snapshot[field] = None
@@ -134,6 +145,33 @@ def build_snapshot(
         fontes_por_campo[field] = source
         if obs.get("estado_validacao") == "revisao_necessaria":
             campos_revisao.append(field)
+
+    preco = snapshot.get("preco")
+    valor_patrimonial_cota = snapshot.get("valor_patrimonial_cota")
+    snapshot["p_vp"] = None
+    fontes_por_campo.pop("p_vp", None)
+    preco_source = fontes_por_campo.get("preco")
+    nav_source = fontes_por_campo.get("valor_patrimonial_cota")
+    allowed_market_sources = (
+        DEFAULT_MARKET_PRECEDENCE
+        if market_providers is None
+        else market_providers
+    )
+    if (
+        preco_source in allowed_market_sources
+        and nav_source == "cvm_inf_mensal"
+        and isinstance(preco, (int, float))
+        and not isinstance(preco, bool)
+        and isinstance(valor_patrimonial_cota, (int, float))
+        and not isinstance(valor_patrimonial_cota, bool)
+        and preco > 0
+        and valor_patrimonial_cota > 0
+    ):
+        snapshot["p_vp"] = round(preco / valor_patrimonial_cota, 4)
+        fontes_por_campo["p_vp"] = (
+            f"derivado:{fontes_por_campo.get('preco', 'indisponivel')}+"
+            f"{fontes_por_campo.get('valor_patrimonial_cota', 'indisponivel')}"
+        )
 
     # Derivados opcionais de triagem: somente quando todos os operandos são não nulos.
     passivo = snapshot.get("passivo_total")

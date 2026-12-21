@@ -145,7 +145,10 @@ def test_dedup_por_url_e_por_sha256_sem_head(tmp_path):
         encoding="utf-8",
     )
     settings = load_fii_settings(
-        env={"FII_OFFICIAL_URLS_FILE": str(urls_file)},
+        env={
+            "FII_OFFICIAL_URLS_FILE": str(urls_file),
+            "FII_MARKET_PROVIDERS": "off",
+        },
         resolve_adc_project=False,
     )
     fake = FakeFiiFirestoreClient()
@@ -188,7 +191,10 @@ def test_dedup_por_url_e_por_sha256_sem_head(tmp_path):
         encoding="utf-8",
     )
     settings2 = load_fii_settings(
-        env={"FII_OFFICIAL_URLS_FILE": str(urls_file)},
+        env={
+            "FII_OFFICIAL_URLS_FILE": str(urls_file),
+            "FII_MARKET_PROVIDERS": "off",
+        },
         resolve_adc_project=False,
     )
     s3 = pipeline.run(

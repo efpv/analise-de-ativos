@@ -118,7 +118,14 @@ python -m src.fii.cli --completa --escopo universo
 ```
 
 - `--dry-run` não cria cliente Firestore nem exige ADC; o padrão de fontes de
-  mercado é vazio (`FII_MARKET_PROVIDERS=""`).
+  mercado é `brapi,bolsai`. BRAPI sem chave cobre HGLG11 e MXRF11; a Bolsai
+  requer chave gratuita em `FII_BOLSAI_API_KEY` para consultar os demais FIIs.
+- O preço com data de referência só complementa snapshots da mesma
+  competência mensal; P/VP é derivado do preço de mercado dividido pelo valor
+  patrimonial por cota da CVM. Os planos gratuitos não fornecem histórico
+  diário suficiente para liquidez média de 21 pregões, que permanece `N/D`.
+  Yahoo Finance fica fora
+  deste pipeline até haver autorização expressa para coleta automatizada.
 - O disparo pela UI `/gerarlista` (`POST /api/v1/fiis/refresh`, HTTP `202`)
   autentica com usuário/senha e sessão, usa trava local +
   Firestore (`fii_execucoes/lock`, `409` se ativa) e executa em
@@ -141,3 +148,18 @@ node --test app/tests/test_ranking_ui.js app/tests/test_asset_search.js app/test
 ```
 
 O histórico SQLite fica em `data/valuation_history.sqlite`, é criado automaticamente e não é versionado. A taxa padrão pode ser configurada pela variável `BAZIN_RATE`.
+
+## Release Notes
+
+> Registro das alterações do projeto. Entradas mais recentes primeiro.
+
+### 2026-12-20 — Complementar P/VP de FIIs com mercado
+
+- **Adicionado**: adaptadores BRAPI e Bolsai para preços com data de referência, com proveniência por campo e validação de competência.
+- **Alterado**: P/VP é derivado usando o preço do mesmo mês e o valor patrimonial da CVM; liquidez média permanece ausente sem histórico gratuito qualificado.
+- **Documentação**: configurada a chave opcional `FII_BOLSAI_API_KEY`; Yahoo Finance não é usado para coleta automatizada neste pipeline.
+
+### 2026-12-20 — Governança de release notes
+
+- **Adicionado**: skill `release-notes` em `.opencode/skills/release-notes/SKILL.md`, obrigatória ao final de toda tarefa que altere o projeto.
+- **Documentação**: seção `## Release Notes` no final do `README.md`, registro da skill no `AGENTS.md` e fluxo de trabalho atualizado em `.opencode/agents/desenvolvedor.md`.

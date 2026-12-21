@@ -26,7 +26,8 @@ def test_defaults_seguros_sem_adc():
         "MXRF11",
     )
     assert settings.universe_source == "piloto"
-    assert settings.market_providers == ()
+    assert settings.market_providers == ("brapi", "bolsai")
+    assert settings.bolsai_api_key == ""
     assert settings.cvm_cadastro_url == ""
     assert settings.cvm_inf_mensal_url == DEFAULT_CVM_INF_MENSAL_URL_TEMPLATE.format(
         year=datetime.now(timezone.utc).year
@@ -51,6 +52,19 @@ def test_fontes_publicas_podem_ser_sobrepostas_ou_desativadas():
     assert settings.fundosnet_url == ""
 
 
+def test_provedores_de_mercado_podem_ser_desativados_e_chave_nao_aparece_no_repr():
+    settings = load_fii_settings(
+        env={
+            "FII_MARKET_PROVIDERS": "off",
+            "FII_BOLSAI_API_KEY": "SEGREDO_NAO_EXIBIR",
+        },
+        resolve_adc_project=False,
+    )
+    assert settings.market_providers == ()
+    assert settings.bolsai_api_key == "SEGREDO_NAO_EXIBIR"
+    assert "SEGREDO_NAO_EXIBIR" not in repr(settings)
+
+
 def test_prefixo_colecao_fallback_legado():
     s1 = load_fii_settings(
         env={"FII_FIRESTORE_PREFIX": "fii_", "FIRESTORE_PREFIX": "old_"},
@@ -65,6 +79,8 @@ def test_prefixo_colecao_fallback_legado():
 def test_rejeita_provedor_desconhecido():
     with pytest.raises(FiiConfigurationError):
         load_fii_settings(env={"FII_MARKET_PROVIDERS": "brapi,inexistente"}, resolve_adc_project=False)
+    with pytest.raises(FiiConfigurationError):
+        load_fii_settings(env={"FII_MARKET_PROVIDERS": "yahoo"}, resolve_adc_project=False)
 
 
 def test_rejeita_cloud_run_job_sem_nome_ou_regiao():

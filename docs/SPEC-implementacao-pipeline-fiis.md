@@ -1,8 +1,8 @@
 # SPEC de Implementação — Pipeline de Dados de FIIs (CVM + Fundos.NET/RI + Mercado → Firestore)
 
 **Versão:** 1.0  
-**Data:** 2026-12-19  
-**Status:** Pronto para F0 (qualificação de fontes); endpoints/URLs externos não verificados permanecem desabilitados por padrão até conclusão do gate F0 (§9, §11).  
+**Data:** 2026-12-20
+**Status:** F0 qualificada; adaptadores gratuitos BRAPI/Bolsai implementados com limites explícitos. Bolsai requer chave do operador; Yahoo permanece excluído sem autorização expressa.
 **Documentos de origem:**
 - PRD: [`docs/PRD-pipeline-fiis.md`](PRD-pipeline-fiis.md) (v1.0)
 - Triagem e alertas de risco: [`docs/spec_triagem_e_alertas_de_fiis.md`](spec_triagem_e_alertas_de_fiis.md)
@@ -59,7 +59,7 @@ Conforme PRD §5.2:
 | D1 | Novo subpacote `src/fii/` separado de `src/extractors/` e `src/pipelines/` de ações | Isola domínio, dependências (ex.: `pdfplumber`/`pypdf`) e evolução sem tocar o pipeline de ações estável. |
 | D2 | Reutilizar `src/storage/firestore_client.py`, `src/storage/batch_writer.py`, `src/utils/logging.py`, `src/utils/dates.py`, `src/transformers/ticker.py` e `src/transformers/proventos.py` | Evita duplicação de infraestrutura já testada (ADC, `merge=True`, ≤ 500 ops, JSON logging, `UTC-03:00`, normalização de ticker e parsing BRL/data). |
 | D3 | Criar `src/fii/http_client.py` (usando `httpx`) com suporte a `Retry-After`, rate limit por host e cap de payload | `src/utils/retry.py` existente não lê `Retry-After` nem aplica rate limit por domínio (`RNF-02`). Manter `src/utils/retry.py` inalterado preserva testes existentes. |
-| D4 | Provedores de mercado (`brapi`, `yahoo`, `bolsai`, `okanebox`) nascem **desabilitados por padrão** (`FII_MARKET_PROVIDERS=""`) | Evita acoplar v1 a APIs gratuitas ainda não qualificadas em `F0` (`RF-04`). Cada adaptador só é ativado explicitamente por configuração após qualificação. |
+| D4 | Fontes gratuitas de mercado habilitadas por padrão: BRAPI para HGLG11/MXRF11 e Bolsai para dados atuais quando `FII_BOLSAI_API_KEY` estiver configurada. Yahoo e OkaneBox permanecem desabilitados. | BRAPI oferece indicadores sem chave para dois tickers; Bolsai documenta plano grátis com 200 chamadas/dia e requer chave. Histórico diário de preço/liquidez não é gratuito; `liquidez_diaria_media` fica ausente. |
 | D5 | **Resolução da decisão pendente #6 do PRD:** `fii_indicadores_mensais` é a **fonte de verdade**. `fii_snapshots` (previsto em `spec_triagem_e_alertas_de_fiis.md`) é uma **projeção materializada** derivada de `fii_indicadores_mensais` + regras de precedência explícitas, com mapa de proveniência (`fontes_por_campo`). | Elimina duas fontes de verdade sem bloquear o contrato esperado pelo PRD de triagem. |
 | D6 | Chaves de `fii_indicadores_mensais` incluem `fonte` (`{ticker}_{YYYY}_{MM}_{fonte_slug}`) | Permite coexistência de dados CVM, relatório gerencial e provedores de mercado para a mesma competência sem sobrescrita silenciosa (`RF-09`, `RF-10`). |
 | D7 | PDFs são baixados em memória ou arquivo temporário (`tempfile.TemporaryFile`) com limite de tamanho (`FII_MAX_PDF_MB`), validados por magic bytes (`%PDF-`) + SHA-256, e **descartados** após extração | Atende PRD §6.3 e §7.3 (não republicar PDF, manter apenas URL oficial, hash, metadados e evidências mínimas). |
@@ -95,7 +95,8 @@ Conforme PRD §5.2:
 | `FII_CVM_CADASTRO_URL` | url | vazio | URL opcional do cadastro público CVM. |
 | `FII_CVM_INF_MENSAL_URL` | url | ZIP público do ano corrente | URL CVM de informe mensal; valor vazio usa o arquivo anual corrente. |
 | `FII_FUNDOSNET_URL` | url | endpoint público | Busca de relatórios gerenciais; valor vazio usa Fundos.NET público. |
-| `FII_MARKET_PROVIDERS` | csv | vazio | Subconjunto de `brapi,yahoo,bolsai,okanebox` **após qualificação F0**. |
+| `FII_MARKET_PROVIDERS` | csv | `brapi,bolsai` | Subconjunto de `brapi,bolsai`; `off` desativa todos. |
+| `FII_BOLSAI_API_KEY` | secret | vazio | Chave do plano gratuito Bolsai; requerida para o endpoint atual de FIIs. Nunca logar ou expor em URL. |
 | `FII_MAX_REPORTS_PER_TICKER` | int | `1` | `1..12`. Limite de PDFs novos baixados por ticker em uma execução. |
 | `FII_MAX_DOWNLOADS_PER_RUN` | int | `20` | `1..200`. Teto global de downloads de PDF por execução. |
 | `FII_HISTORY_MONTHS` | int | `12` | `1..60`. Janela de informes mensais buscados em carga completa. |
@@ -313,7 +314,7 @@ Resolução da decisão pendente #6 do PRD:
 - Precedência explícita por domínio (configurável em constante de módulo documentada):
   1. Identidade / contábil estruturado: `cvm_inf_mensal` > `ri_pdf`/`fundosnet_pdf` > provedores de mercado.
   2. Carteira / vacância / inquilinos / CRIs / resultado caixa / reserva / guidance: `ri_pdf`/`fundosnet_pdf` > `cvm_inf_mensal` > mercado.
-  3. Mercado (`preco`, `p_vp`, `liquidez_diaria_media`, `dy_12m`, `valor_mercado`): provedor qualificado em ordem configurada em `FII_MARKET_PROVIDERS` (sem misturar numerador/denominador de fontes distintas).
+  3. Mercado: adaptadores qualificados fornecem `preco`; `p_vp` é derivado apenas com `valor_patrimonial_cota` da CVM da mesma competência. Nenhum adaptador gratuito implementado fornece histórico diário para `liquidez_diaria_media`.
 - Campos compatíveis com `spec_triagem_e_alertas_de_fiis.md`: `ticker`, `competencia`, `patrimonio_liquido`, `valor_mercado`, `p_vp`, `liquidez_diaria_media`, `qtd_ativos`, `qtd_inquilinos`, `peso_maior_inquilino_pct`, `receita_atipica_pct`, `wale_anos`, `passivo_total`, `obrigacoes_cri`, `caixa_tvm`, `resultado_caixa_cota`, `rendimento_distribuido_cota`, `reserva_acumulada_cota`, `guidance_min_cota`, `guidance_max_cota`, `ativo_total`.
 - **Diferença crítica para a spec de triagem:** todos os campos numéricos nesta projeção são **nullable (`None` quando ausentes)** — o pipeline nunca inventa `0.0`. Campos extras de rastreabilidade adicionados à projeção: `fontes_por_campo` (`dict[str, str]`), `campos_revisao_necessaria` (`list[str]`), `gerado_em` (ISO UTC), `origem_projecao: "pipeline_fiis_v1"`.
 - Métricas derivadas da triagem (`passivo_sobre_ativo_pct`, `alavancagem_liquida_pl_pct`, `cobertura_caixa_pct`, `flag_concentracao`, semáforos) só são calculadas quando **todos** os operandos obrigatórios não forem `None` (caso contrário, `None` + aviso).
@@ -372,10 +373,10 @@ src/fii/
     cvm.py                  Cadastro e informe mensal FII da CVM (CSV/ZIP)
     fundosnet.py            Descoberta pública de relatórios gerenciais (ou adapter após F0)
     official_urls.py        Descoberta/listagem via URLs oficiais configuradas (fallback PRD §6.3)
-    market_brapi.py         Adaptador BRAPI (desabilitado até F0)
-    market_yahoo.py         Adaptador Yahoo Finance (desabilitado até F0)
-    market_bolsai.py        Adaptador Bolsaí (desabilitado até F0)
-    market_okanebox.py      Adaptador OkaneBox (desabilitado até F0)
+    market_brapi.py         Indicadores mensais BRAPI (HGLG11/MXRF11 sem chave)
+    market_bolsai.py        Indicadores atuais Bolsai (chave do plano gratuito)
+    market_common.py        Normalização de data e observações de mercado
+    market_factory.py       Criação de adaptadores habilitados
   pdf/
     __init__.py
     reader.py               Validação %PDF-, SHA-256, extração de texto por página (pdfplumber/pypdf)
@@ -465,8 +466,10 @@ Regras por adaptador:
 - **`official_urls.py`**:
   - Lê `urls_relatorios` de `FII_OFFICIAL_URLS_FILE` (e `fiis/{ticker}.urls_oficiais`).
   - Permite descoberta direta de links `.pdf` públicos oficiais configurados pelo operador (`PRD §6.3`), preservando a mesma trilha de auditoria, SHA-256 e limite de downloads.
-- **`market_*.py` (`brapi`, `yahoo`, `bolsai`, `okanebox`)**:
-  - Cada adaptador preenche **apenas** os campos que o provedor realmente retorna e qualificados em F0.
+- **`market_brapi.py` e `market_bolsai.py`**:
+  - BRAPI e Bolsai preenchem somente `preco`; não são fonte de verdade de campos regulatórios.
+  - BRAPI e Bolsai só publicam `preco` com a competência de referência da API. O projetor deriva `p_vp` com `valor_patrimonial_cota` da CVM somente quando as competências coincidem.
+  - O plano gratuito Bolsai não fornece histórico diário de volume; `liquidez_diaria_media` não é preenchida por ele.
   - Campo ausente não é incluído no dict (ou vai com `valor=None`, `estado_validacao="ausente"`).
   - Não usar `BRAPI_API_KEY` em logs nem URLs expostas.
   - Falha/timeout/429/schema inválido de um provedor registra `fontes_status[provedor]` e não interrompe os demais provedores nem CVM/PDF.
@@ -634,7 +637,7 @@ Seção aditiva abaixo do card existente de Cash-yield (sem alterar IDs nem comp
 | RF-01 | `universe.py`, `cvm.py`, `fiis/{ticker}` | `test_fii_universe.py`, `test_fii_cvm.py` |
 | RF-02 | `FII_PILOT_TICKERS`, `FII_UNIVERSE_SOURCE` | `test_fii_config.py`, `test_fii_pipeline.py` |
 | RF-03 | `sources/market_*.py`, `fii_indicadores_mensais` | `test_fii_market_providers.py` |
-| RF-04 | Gate F0 (§9), `FII_MARKET_PROVIDERS=""` default | `test_fii_config.py`, `test_fii_pipeline.py` |
+| RF-04 | Gate F0 (§9), credencial opcional da Bolsai e limites documentados | `test_fii_config.py`, `test_fii_market_providers.py` |
 | RF-05 | `fundosnet.py`, `official_urls.py`, SHA-256 | `test_fii_discovery_dedup.py` |
 | RF-06 | `pdf/reader.py`, `pdf/classifier.py` | `test_fii_pdf_reader.py` |
 | RF-07 | `extract_tijolo.py`, `extract_papel.py` | `test_fii_pdf_extractors.py` |
@@ -718,7 +721,7 @@ Decisões pendentes herdadas do PRD §14 que dependem de validação em **F0** (
 
 - [ ] F0 documentada em `docs/f0-qualificacao-fontes-fiis.md` e revisada.
 - [ ] `src/fii/` criado sem importar `app/`.
-- [ ] Nenhum provedor não qualificado habilitado por padrão (`FII_MARKET_PROVIDERS=""`).
+- [ ] Provedores gratuitos e campos habilitados limitados à qualificação F0; Yahoo permanece desabilitado sem autorização expressa.
 - [ ] Extratores separados para `tijolo` e `papel`; nenhum dado inferido; ausência = `None`.
 - [ ] Todo campo extraído de PDF com valor não nulo possui `pagina` e `trecho_evidencia`.
 - [ ] Reexecução não gera duplicatas nem sobrescreve conflitos silenciosamente.

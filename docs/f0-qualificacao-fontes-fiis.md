@@ -1,10 +1,10 @@
 # F0 — Qualificação de Fontes do Pipeline de FIIs
 
-**Data da verificação:** 2026-12-19  
+**Data da verificação:** 2026-12-20
 **Referência:** [`docs/SPEC-implementacao-pipeline-fiis.md`](SPEC-implementacao-pipeline-fiis.md) (§9, §11) e [`docs/PRD-pipeline-fiis.md`](PRD-pipeline-fiis.md) (§6.2, §14)  
-**Branch:** `feat/fii-pipeline-f0` (sincronizada com `origin/main` em `2733b65`)  
+**Branch da atualização:** `fix/fii-source-config`
 **Piloto avaliado (6 FIIs):** `BTLG11`, `HGLG11`, `XPML11`, `KNRI11`, `TRXF11`, `MXRF11`  
-**Status:** F0 aprovada para iniciar **F1** (`FII_MARKET_PROVIDERS=""`; mapeamento explícito `ticker -> cnpj` adotado; cotas numéricas GCP parcialmente validadas — pendência pontual documentada em §4 e §5).
+**Status:** F0 aprovada para adaptadores gratuitos limitados (`brapi,bolsai`); mapeamento explícito `ticker -> cnpj` adotado; cotas numéricas GCP parcialmente validadas — pendência pontual documentada em §4 e §5.
 
 ---
 
@@ -16,12 +16,12 @@
 | **CVM `registro_fundo_classe.zip`** | Cadastro mestre (RCVM 175) | Nenhuma (público) | Base completa (`2.709` fundos / `1.877` classes FII) | Não cruzado por ticker (sem coluna de ticker) | **`habilitar`** (cadastro complementar; substitui gradualmente `cad_fi.csv`) |
 | **CVM `inf_trimestral_fii_YYYY.zip`** | DRE contábil/caixa, indexadores, vencimentos e setor de inquilinos | Nenhuma (público) | Não medido linha a linha em F0 (estrutura validada) | — | **`habilitar`** (opcional em F1/F2 como fonte estruturada complementar) |
 | **Fundos.NET (`pesquisarGerenciadorDocumentosDados` + `downloadDocumento`)** | Descoberta e download de Relatórios Gerenciais PDF | Nenhuma (público, sem CAPTCHA observado) | **6/6** com Relatório Gerencial `%PDF-1.7` acessível via `GET` | 0% na descoberta/download via `CNPJ` + `cat=7, tipo=0` | **`habilitar`** (com fallback `official_urls.py` e `GET` direto, **sem `HEAD`**) |
-| **BRAPI (`/api/v2/fii/*` sem token)** | Mercado + indicadores consolidados | Sem token: apenas `HGLG11` e `MXRF11`; demais retornam `401` | **2/6** sem token (`0/6` em `/api/quote/*`) | 0% nos 2 tickers liberados; 67% indisponível no piloto sem chave | **`descartar`** no modo sem token / **`fallback`** opcional apenas se houver plano pago com chave |
-| **Yahoo Finance (`yfinance`)** | Cotação, liquidez (volume × preço), valor de mercado e proventos (data ex) | Não oficial (sem chave) | **6/6** para preço, marketCap, avgVol e histórico de dividendos | `bookValue`/`priceToBook`: **33%** (2/6 nulos); `trailingAnnualDividendYield/Rate`: **83%** zerados | **`fallback`** (somente `preco`, `liquidez_diaria_media`, `valor_mercado` e `dy_12m` calculado; **nunca** `valor_patrimonial_cota`/`p_vp` como fonte primária; revisar ToS antes de produção) |
-| **Bolsaí (`/api/v1/fiis/{ticker}`)** | Mercado e indicadores de FII | Obrigatória (`X-API-Key`, HTTP `401` sem chave) | Não testável sem chave | — | **`descartar`** na v1 (exige conta/chave externa; manter adaptador fora da default) |
+| **BRAPI (`/api/v2/fii/indicators` sem token)** | Preço com data de referência e indicadores de FII | Sem token: `HGLG11` e `MXRF11`; demais indisponíveis | **2/6** sem token | `price` e `asOfDate` disponíveis; preço e NAV da mesma competência | **`habilitar` parcial** para os dois tickers gratuitos; fonte do preço, não do NAV regulatório |
+| **Yahoo Finance (`yfinance`)** | Cotação, liquidez, valor de mercado e proventos | Não oficial (sem chave) | **6/6** na amostra anterior | `bookValue`/`priceToBook`: **33%** nulos; `trailingAnnualDividendYield/Rate`: **83%** zerados | **`descartar`** até autorização expressa para coleta automatizada; `yfinance` não concede essa autorização |
+| **Bolsaí (`/api/v1/fiis/{ticker}`)** | Preço e indicadores atuais de FIIs | Chave `X-API-Key`; plano grátis documenta 200 req/dia | Cobertura completa documentada; teste real pendente de chave do operador | Payload documenta `reference_date`, `close_price` e `pvp`; histórico diário é Pro | **`habilitar condicionalmente`** com `FII_BOLSAI_API_KEY`; sem liquidez média diária grátis |
 | **OkaneBox (`/api/fii/demonstrativos/{ticker}/`)** | Demonstrativos CVM/B3 e proventos | Obrigatória (token licenciado; plano pago) | Não testável sem token | — | **`descartar`** na v1 (HTTP `200` com HTML `"Necessario Token com Licenca"`, redundante com CVM direta gratuita) |
 
-> **Observação sobre P/VP:** para FIIs, a fonte primária de `valor_patrimonial_cota` deve ser a **CVM (`inf_mensal_fii_complemento`)**, nunca o `bookValue` do Yahoo Finance (divergências de até **+6,80%** no piloto). Quando houver `preco` confiável e `valor_patrimonial_cota` da CVM, o P/VP pode ser derivado com `metodologia` explícita e rastreável (`fontes_por_campo`).
+> **Observação sobre P/VP:** `valor_patrimonial_cota` vem da **CVM (`inf_mensal_fii_complemento`)**. O P/VP é derivado do fechamento de mercado e do NAV/CVM da mesma competência, com ambas as fontes registradas em `fontes_por_campo`. Indicadores P/VP de terceiros não substituem esse cálculo.
 
 ---
 
@@ -125,7 +125,8 @@
   - `equity`, `totalAssets`, `sharesOutstanding`, `totalInvestors` idênticos à CVM `2026-11-01`.
   - `segmentType` correto (`HGLG11`: `"tijolo"`, `MXRF11`: `"papel"`), mesmo trazendo `segmentoAtuacao: "Logística"` bruto da CVM para `MXRF11`.
   - `dividendYield12m`: `HGLG11` `9,43%`, `MXRF11` `14,04%`.
-- **Decisão:** **`descartar`** no modo sem token (não cobre o piloto nem o universo). Pode existir como adaptador opcional (`fallback`) apenas se o operador contratar plano/token compatível.
+- **Confirmação adicional (2026-12-20):** `GET /api/v2/fii/indicators?symbols=HGLG11` respondeu sem token com `price=143.75`, `navPerShare=166.908161810053`, `priceToNav=0.86125207` e `asOfDate=2026-11-01`, compatível com a CVM de `2026-11`.
+- **Decisão:** habilitar somente para os dois tickers liberados sem token; não substituir campos regulatórios.
 
 ---
 
@@ -134,7 +135,7 @@
 - **Acesso:** via biblioteca `yfinance` (`>=0.2.50`, já presente em `requirements.txt`), sufixo `.SA`.
 - **Cobertura piloto:** **6/6** para `price`, `previousClose`, `marketCap`, `averageVolume`, `averageVolume10days`, `dividendYield` e histórico `dividends` (56–59 eventos; última data `2026-12-01` a `2026-12-17`).
 - **Aviso técnico:** `Ticker.fast_info` emite `DeprecationWarning` na versão instalada — preferir `Ticker.info` no adaptador F1.
-- **Limites / termos de uso:** **não há API oficial pública** nem SLA/rate limit documentado. Termos de uso do Yahoo restringem coleta automatizada/uso comercial; `yfinance` recomenda uso pessoal apenas e sofre throttling (`429`) ou quebras de schema sem aviso. **Risco de ToS registrado** — manter desabilitado por padrão até aprovação explícita do operador.
+- **Limites / termos de uso:** **não há API oficial pública** nem SLA/rate limit documentado. Os termos do Yahoo vedam coleta por meios automatizados sem permissão expressa prévia; `yfinance` não é autorização e sofre throttling (`429`) ou quebras de schema sem aviso. **Decisão:** não usar no pipeline até haver autorização expressa/licença documentada.
 
 #### Amostra real e divergências — Yahoo Finance × CVM / BRAPI
 
@@ -153,7 +154,7 @@
   - `info.dividendYield` diverge de `+0,46 p.p.` (`HGLG11`) a `-0,32 p.p.` (`MXRF11`).
   - `bookValue` / `priceToBook` tem **33% de nulos** e divergência de até **6,80%** contra CVM.
   - `trailingAnnualDividendYield` / `Rate` retorna **`0.0` falso** em 5/6 tickers → **nunca** coletar esse campo (viola invariante *ausência ≠ zero*).
-- **Decisão:** **`fallback`** opcional (ativação manual explícita após aceite do risco de ToS) limitado a `preco`, `valor_mercado`, `liquidez_diaria_media` (`avgVol * price`, documentando metodologia) e `dy_12m` calculado por eventos.
+- **Decisão:** dados Yahoo não serão usados pelo pipeline enquanto não houver autorização expressa para coleta automatizada.
 
 ---
 
@@ -165,7 +166,8 @@
   - `GET https://api.usebolsai.com/v1/fiis/MXRF11` → `404` HTML.
   - `GET https://usebolsai.com/api/v1/fiis/MXRF11` → `401` JSON `{"error":"API key required","detail":"Include X-API-Key header or api_key query parameter","docs":"/docs"}`.
 - **Autenticação / limites / termos:** requer conta (login Google) e chave `X-API-Key`. Free tier documentado: **200 req/dia** (reset 00:00 UTC, `429` acima do limite, até 5 chaves/conta). Proíbe múltiplas contas para contornar cota.
-- **Decisão:** **`descartar`** na v1 (não funciona sem chave externa e não há evidência necessária nos 6 tickers sem cadastro). Pode ser avaliado futuramente como provedor opcional se o operador quiser criar chave gratuita.
+- **Documentação atual (2026-12-20):** plano gratuito permite fundamentos e preços atuais; `GET /api/v1/fiis/{ticker}` documenta `reference_date`, `close_price` e `pvp`. A rota `/history` e histórico de preços estão marcados como Pro. A chave não foi fornecida para teste real.
+- **Decisão:** habilitar como fallback para preço atual com chave gratuita do operador; não usar para `liquidez_diaria_media`, pois o histórico diário é Pro.
 
 ---
 
@@ -186,8 +188,10 @@
 | Cadastro (`cnpj`, `nome`, `administrador`, `situacao`, `isin`) | CVM `inf_mensal_geral` + `registro_fundo_classe` | `data/ativos_b3.json` (seed local) | — |
 | `categoria` (`tijolo`/`papel`/`hibrido`) | Config oficial / override manual / relatório gerencial | `desconhecido` | `Segmento_Atuacao` da CVM (ex.: `MXRF11 = "Logística"`) ou regex no ticker |
 | `patrimonio_liquido`, `ativo_total`, `passivo_total`, `obrigacoes_cri`, `caixa_tvm`, `qtd_cotas`, `valor_patrimonial_cota` | CVM `inf_mensal` (`ativo_passivo` + `complemento`) | Relatório Gerencial PDF | Yahoo `bookValue` |
-| `preco`, `valor_mercado`, `liquidez_diaria_media` | *(nenhum sem chave aprovado como primário)* | Yahoo Finance (`fallback` explícito) ou BRAPI (se houver chave) | — |
-| `p_vp` | Derivado (`preco` ÷ `valor_patrimonial_cota` CVM, ambos `!= None`) | — | Yahoo `priceToBook` |
+| `preco` | BRAPI mensal para HGLG11/MXRF11; Bolsai atual com chave | — | Yahoo sem autorização |
+| `valor_mercado` | Não coberto pelos adaptadores gratuitos implementados | Fonte licenciada após qualificação | Inferir de cotação pontual |
+| `liquidez_diaria_media` | Nenhum provedor gratuito qualificado com histórico diário | Plano pago com histórico | Inferir de cotação pontual |
+| `p_vp` | Derivado (`preco` ÷ `valor_patrimonial_cota` CVM), somente competência coincidente | — | Yahoo `priceToBook` ou razão de competência divergente |
 | `dy_12m` | Derivado de eventos oficiais / `dy_12m` com metodologia | Yahoo `dividends` (data ex, 365d) ÷ `preco` | Yahoo `trailingAnnualDividendYield` |
 | Vacância, imóveis, inquilinos, % atípica, WALE, carteira CRI, high grade/yield, resultado caixa, reserva, guidance | Relatório Gerencial PDF (Fundos.NET `cat=7`) | `official_urls.py` + CVM `inf_trimestral` (indexadores/vencimentos/setor) | Inferência automática |
 
@@ -200,7 +204,7 @@
    - Mapeamento explícito `ticker -> cnpj` (colisão de ISIN em `TRXF11`);
    - `GET` em streaming (nunca `HEAD`) no `downloadDocumento` do Fundos.NET;
    - Filtro `idCategoriaDocumento=7&idTipoDocumento=0` + `tipoDocumento == "Relatório Gerencial"`.
-2. **Provedores gratuitos de mercado (decisão confirmada):** `FII_MARKET_PROVIDERS` **permanece vazio (`""`)** na v1. Nenhum provedor gratuito oficial sem chave cobre os 6 FIIs com múltiplos completos. `yahoo` permanece apenas como candidato de `fallback` manual futuro (risco de ToS não oficial); `brapi` requer chave paga além de `HGLG11`/`MXRF11`.
+2. **Provedores gratuitos de mercado (decisão atualizada em 2026-12-20):** habilitar `brapi,bolsai` por padrão. BRAPI sem token cobre somente HGLG11 e MXRF11. Bolsai oferece preço/indicadores atuais no plano grátis mediante chave e limite documentado de 200 chamadas/dia; configurar por `FII_BOLSAI_API_KEY`. Nenhuma das rotas gratuitas qualificadas fornece histórico diário de volume, portanto liquidez média segue `N/D`. Yahoo fica fora até autorização expressa para coleta automatizada.
 3. **Janela inicial (`FII_HISTORY_MONTHS`, `FII_MAX_REPORTS_PER_TICKER`):** manter defaults propostos na SPEC (`FII_HISTORY_MONTHS=12`, `FII_MAX_REPORTS_PER_TICKER=1`), pois `inf_mensal_fii_2026.zip` tem apenas `1,54 MB` e os 6 relatórios mais recentes somam `~19,8 MB` (`0,9–6,3 MB` cada).
 4. **Ambiente GCP alvo (`analise-de-ativos-515317`, `us-central1`) — parcialmente validado via CLI:**
    - APIs ativas confirmadas: `run.googleapis.com` e `firestore.googleapis.com`.
@@ -233,7 +237,7 @@
 - [x] Decisão explícita (`habilitar` / `fallback` / `descartar`) registrada por fonte.
 - [x] Nenhuma variável `FII_MARKET_PROVIDERS`, `FII_CVM_*_URL` ou `FII_FUNDOSNET_URL` fixada em código/produção.
 - [x] Branch sincronizada com `origin/main` (`2733b65`).
-- [x] `FII_MARKET_PROVIDERS=""` confirmado (nenhum provedor de mercado habilitado por padrão).
+- [x] Limites, autenticação e campos dos planos gratuitos BRAPI/Bolsai documentados; Yahoo excluído sem autorização expressa.
 - [x] Mapeamento explícito `ticker -> cnpj` do piloto aprovado.
 - [~] Ambiente GCP `analise-de-ativos-515317` (`us-central1`) **parcialmente validado via CLI**: APIs `run.googleapis.com` e `firestore.googleapis.com` ativas, 0 Cloud Run Jobs existentes, baseline do serviço `analise-de-ativos` confirmado (`minScale: 0`, `cpu-throttling: true`, `1000m`, `512Mi`).
 - [ ] **Pendência pontual:** confirmar valores numéricos de cota (leitura/escrita Firestore e concorrência de Cloud Run Jobs) no Console GCP ou via REST sem depender do quota project `618104708054`.

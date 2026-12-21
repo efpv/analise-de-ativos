@@ -68,7 +68,10 @@ def test_dry_run_nao_cria_cliente_firestore(monkeypatch):
 
     monkeypatch.setattr("src.storage.firestore_client.get_client", _boom)
     settings = load_fii_settings(
-        env={"FII_CVM_INF_MENSAL_URL": "https://dados.cvm.gov.br/inf_mensal_mock.zip"},
+        env={
+            "FII_CVM_INF_MENSAL_URL": "https://dados.cvm.gov.br/inf_mensal_mock.zip",
+            "FII_MARKET_PROVIDERS": "off",
+        },
         resolve_adc_project=False,
     )
     summary = pipeline.run(
@@ -85,7 +88,10 @@ def test_dry_run_nao_cria_cliente_firestore(monkeypatch):
 
 
 def test_fontes_publicas_padrao_geram_indicadores_e_snapshots():
-    settings = load_fii_settings(env={}, resolve_adc_project=False)
+    settings = load_fii_settings(
+        env={"FII_MARKET_PROVIDERS": "off"},
+        resolve_adc_project=False,
+    )
     fake = FakeFiiFirestoreClient()
     request_urls: list[str] = []
 
@@ -125,6 +131,7 @@ def test_reexecucao_idempotente_e_preserva_override_manual(tmp_path):
             "FII_CVM_INF_MENSAL_URL": "https://dados.cvm.gov.br/inf_mensal_mock.zip",
             "FII_OFFICIAL_URLS_FILE": str(urls_file),
             "FII_OPERATOR_TOKEN": "TOKEN_SUPER_SECRETO_XYZ",
+            "FII_MARKET_PROVIDERS": "off",
         },
         resolve_adc_project=False,
     )
@@ -175,6 +182,7 @@ def test_falha_provedor_nao_interrompe_lote_e_nao_expoe_token(caplog):
         env={
             "FII_CVM_INF_MENSAL_URL": "https://dados.cvm.gov.br/inf_mensal_mock.zip",
             "FII_OPERATOR_TOKEN": "TOKEN_NAO_LOGAR_999",
+            "FII_MARKET_PROVIDERS": "off",
         },
         resolve_adc_project=False,
     )
@@ -193,6 +201,88 @@ def test_falha_provedor_nao_interrompe_lote_e_nao_expoe_token(caplog):
     assert "TOKEN_NAO_LOGAR_999" not in caplog.text
 
 
+class _MarketProvider:
+    name = "bolsai"
+
+    def __init__(self, competence: str) -> None:
+        self.competence = competence
+
+    def fetch_quotes_and_multiples(self, ticker: str, client: SafeHttpClient):
+        from src.fii.sources.market_common import market_observation
+
+        return {
+            "preco": market_observation(
+                value=100.0,
+                unit="BRL/cota",
+                source=self.name,
+                competence=self.competence,
+                reference_date=f"{self.competence}-30",
+                method="teste_preco",
+            ),
+            "p_vp": market_observation(
+                value=0.9,
+                unit="razao",
+                source=self.name,
+                competence=self.competence,
+                reference_date=f"{self.competence}-30",
+                method="teste_pvp",
+            ),
+        }
+
+
+def test_provedor_complementa_somente_a_competencia_oficial_correspondente():
+    settings = load_fii_settings(
+        env={
+            "FII_CVM_INF_MENSAL_URL": "https://dados.cvm.gov.br/inf_mensal_mock.zip",
+            "FII_MARKET_PROVIDERS": "bolsai",
+        },
+        resolve_adc_project=False,
+    )
+    fake = FakeFiiFirestoreClient()
+    summary = pipeline.run(
+        tickers=("BTLG11",),
+        settings=settings,
+        client=fake,
+        http_client=_mock_http(),
+        market_providers=(_MarketProvider("2026-11"),),
+        run_id="market-snapshot-match",
+    )
+
+    snapshot = fake.data["fii_snapshots/BTLG11_2026_11"]
+    assert summary.fontes_status["bolsai"]["ok"] == 1
+    assert snapshot["preco"] == 100.0
+    assert snapshot["p_vp"] == pytest.approx(100 / 106.198822, abs=0.0001)
+    assert snapshot["fontes_por_campo"]["p_vp"] == (
+        "derivado:bolsai+cvm_inf_mensal"
+    )
+    assert "fii_indicadores_mensais/BTLG11_2026_11_bolsai" in fake.data
+
+
+def test_provedor_nao_mistura_competencia_de_mercado_com_snapshot_mensal():
+    settings = load_fii_settings(
+        env={
+            "FII_CVM_INF_MENSAL_URL": "https://dados.cvm.gov.br/inf_mensal_mock.zip",
+            "FII_MARKET_PROVIDERS": "bolsai",
+        },
+        resolve_adc_project=False,
+    )
+    fake = FakeFiiFirestoreClient()
+    summary = pipeline.run(
+        tickers=("BTLG11",),
+        settings=settings,
+        client=fake,
+        http_client=_mock_http(),
+        market_providers=(_MarketProvider("2026-12"),),
+        run_id="market-snapshot-mismatch",
+    )
+
+    snapshot = fake.data["fii_snapshots/BTLG11_2026_11"]
+    assert summary.fontes_status["bolsai"]["indisponivel"] is True
+    assert snapshot["preco"] is None
+    assert snapshot["p_vp"] is None
+    assert "fii_indicadores_mensais/BTLG11_2026_12_bolsai" not in fake.data
+
+
 def test_cli_exit_codes(monkeypatch):
     monkeypatch.setattr(cli, "run", lambda **kwargs: SimpleNamespace(status="concluido"))
 
@@ -208,7 +298,11 @@ def test_cli_exit_codes(monkeypatch):
 
 def test_fontes_desativadas_nao_resultam_em_conclusao_falsa():
     settings = load_fii_settings(
-        env={"FII_CVM_INF_MENSAL_URL": "off", "FII_FUNDOSNET_URL": "off"},
+        env={
+            "FII_CVM_INF_MENSAL_URL": "off",
+            "FII_FUNDOSNET_URL": "off",
+            "FII_MARKET_PROVIDERS": "off",
+        },
         resolve_adc_project=False,
     )
     summary = pipeline.run(
