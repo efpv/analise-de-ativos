@@ -179,7 +179,7 @@ test("template e JS com ids, navegação, cache busting e sem innerHTML", () => 
   assert.match(template, /href="\/fiis\/triagem"/);
   assert.match(template, /não constitui recomendação de compra/i);
   assert.match(template, /styles\.css\?v=24/);
-  assert.match(template, /fii-triage\.js\?v=2/);
+  assert.match(template, /fii-triage\.js\?v=3/);
   assert.doesNotMatch(script, /innerHTML/);
 });
 
@@ -249,6 +249,40 @@ test("chips filtram por desconto, cobertura, alerta e limpar", async () => {
   limpar.listeners.click();
   assert.equal(body.children.length, 2);
   assert.equal(cobertura.attributes["aria-pressed"], "false");
+});
+
+test("filtro de classe compõe com chips sem esconder N/D indevidamente", async () => {
+  const { elements } = setup(defaultFetch);
+  await flush();
+
+  const body = elements.get("fii-triage-body");
+  const category = elements.get("fii-triage-category");
+  const alerta = elements.get("fii-chip-alerta");
+  const cobertura = elements.get("fii-chip-cobertura");
+  const limpar = elements.get("fii-chip-limpar");
+
+  category.value = "tijolo";
+  category.listeners.change();
+  assert.equal(body.children.length, 1);
+  assert.equal(body.children[0].attributes["data-ticker"], "BTLG11");
+
+  alerta.listeners.click();
+  assert.equal(body.children.length, 1);
+  assert.match(textOf(body), /Nenhum FII atende aos filtros selecionados/);
+
+  alerta.listeners.click();
+  category.value = "hibrido";
+  category.listeners.change();
+  assert.equal(body.children.length, 1);
+  assert.equal(body.children[0].attributes["data-ticker"], "ALZR11");
+
+  cobertura.listeners.click();
+  assert.equal(body.children.length, 1);
+  assert.match(textOf(body), /Nenhum FII atende aos filtros selecionados/);
+
+  limpar.listeners.click();
+  assert.equal(category.value, "");
+  assert.equal(body.children.length, 2);
 });
 
 test("histórico abre modal e exibe competência, avisos e campos ausentes", async () => {

@@ -113,6 +113,20 @@ def test_fontes_publicas_padrao_geram_indicadores_e_snapshots():
     assert any("cnpjFundo=97521225000125" in url for url in request_urls)
     assert "fii_snapshots/BTLG11_2026_11" in fake.data
     assert "fii_snapshots/MXRF11_2026_11" in fake.data
+    btlg_snapshot = fake.data["fii_snapshots/BTLG11_2026_11"]
+    mxrf_snapshot = fake.data["fii_snapshots/MXRF11_2026_11"]
+    assert btlg_snapshot["categoria"] == "tijolo"
+    assert btlg_snapshot["segmento"] == "Multicategoria"
+    assert btlg_snapshot["passivo_sobre_ativo_pct"] == pytest.approx(
+        (580272560.57 / 8918191610.28) * 100.0, abs=0.0001
+    )
+    assert mxrf_snapshot["categoria"] == "papel"
+    assert mxrf_snapshot["segmento"] == "Logística"
+    assert mxrf_snapshot["passivo_sobre_ativo_pct"] == pytest.approx(
+        (184753304.43 / 5456456589.6) * 100.0, abs=0.0001
+    )
+    assert mxrf_snapshot["liquidez_diaria_media"] is None
+    assert mxrf_snapshot["p_vp"] is None
 
 
 def test_reexecucao_idempotente_e_preserva_override_manual(tmp_path):

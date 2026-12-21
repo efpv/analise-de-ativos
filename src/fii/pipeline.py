@@ -759,6 +759,8 @@ def run(
                         docs_for_comp,
                         market_providers=effective_settings.market_providers,
                         gerado_em=now_iso,
+                        categoria=cadastro_doc.get("categoria"),
+                        segmento=cadastro_doc.get("segmento"),
                     )
                     writes.append(("fii_snapshots", make_snapshot_doc_id(entry.ticker, comp), snap))
 

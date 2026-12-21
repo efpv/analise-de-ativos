@@ -190,10 +190,8 @@ def build_triage(snapshot: Mapping[str, object]) -> dict[str, object]:
     status_geral = _worst((status_alavancagem, status_cobertura, status_reserva))
     tem_alerta = status_geral in {"amarelo", "vermelho"} or flag_concentracao is True
 
-    categoria_raw = str(snapshot.get("categoria") or snapshot.get("segmento") or "").strip().lower()
+    categoria_raw = str(snapshot.get("categoria") or "").strip().lower()
     categoria = categoria_raw if categoria_raw in {"tijolo", "papel", "hibrido", "desconhecido"} else "desconhecido"
-    if categoria == "desconhecido":
-        categoria = "desconhecido"
 
     eligibility_details: dict[str, str] = {}
     eligibility_reasons: dict[str, str] = {}

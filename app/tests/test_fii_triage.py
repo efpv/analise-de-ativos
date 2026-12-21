@@ -189,6 +189,142 @@ def test_latest_by_ticker_escolhe_maior_competencia():
     assert items["ALZR11"]["p_vp"] == 0.8
 
 
+def test_categoria_vem_do_cadastro_e_nunca_do_segmento_cvm():
+    item = build_triage(
+        {
+            "ticker": "MXRF11",
+            "competencia": "2026-11",
+            "segmento": "Logística",
+        }
+    )
+    assert item["categoria"] == "desconhecido"
+    assert item["eligibility_details"]["classe"] == "failed_missing"
+
+    classificado = build_triage(
+        {
+            "ticker": "MXRF11",
+            "competencia": "2026-11",
+            "categoria": "papel",
+            "segmento": "Logística",
+        }
+    )
+    assert classificado["categoria"] == "papel"
+    assert classificado["eligibility_details"]["classe"] == "passed"
+
+
+def _obs(valor, fonte: str) -> dict:
+    return {
+        "valor": valor,
+        "valor_reportado": str(valor) if valor is not None else None,
+        "unidade": None,
+        "competencia": "2026-11",
+        "fonte": fonte,
+        "coletado_em": "2026-12-19T12:00:00+00:00",
+        "metodologia": None,
+        "pagina": None,
+        "trecho_evidencia": None,
+        "metodo_extracao": "teste",
+        "confianca": 1.0 if valor is not None else None,
+        "estado_validacao": "extraido_auto",
+        "inputs_derivacao": None,
+    }
+
+
+def _seed_snapshot_legado() -> FakeFiiFirestoreClient:
+    return FakeFiiFirestoreClient(
+        {
+            "fiis/MXRF11": {
+                "ticker": "MXRF11",
+                "categoria": "papel",
+                "categoria_origem": "config_oficial",
+                "segmento": "Logística",
+            },
+            "fiis/TRXF11": {
+                "ticker": "TRXF11",
+                "categoria": "tijolo",
+                "categoria_origem": "mapeamento_piloto_validado",
+            },
+            "fii_snapshots/MXRF11_2026_11": {
+                "ticker": "MXRF11",
+                "competencia": "2026-11",
+                "patrimonio_liquido": None,
+                "p_vp": None,
+                "origem_projecao": "pipeline_fiis_v1",
+            },
+            "fii_snapshots/TRXF11_2026_11": {
+                "ticker": "TRXF11",
+                "competencia": "2026-11",
+                "origem_projecao": "pipeline_fiis_v1",
+            },
+            "fii_indicadores_mensais/MXRF11_2026_11_cvm_inf_mensal": {
+                "doc_id": "MXRF11_2026_11_cvm_inf_mensal",
+                "ticker": "MXRF11",
+                "competencia": "2026-11",
+                "fonte": "cvm_inf_mensal",
+                "campos": {
+                    "patrimonio_liquido": _obs(1000.0, "cvm_inf_mensal"),
+                    "ativo_total": _obs(1000.0, "cvm_inf_mensal"),
+                    "passivo_total": _obs(200.0, "cvm_inf_mensal"),
+                    "obrigacoes_cri": _obs(120.0, "cvm_inf_mensal"),
+                    "caixa_tvm": _obs(40.0, "cvm_inf_mensal"),
+                    "valor_patrimonial_cota": _obs(10.0, "cvm_inf_mensal"),
+                },
+            },
+            "fii_indicadores_mensais/MXRF11_2026_11_brapi": {
+                "doc_id": "MXRF11_2026_11_brapi",
+                "ticker": "MXRF11",
+                "competencia": "2026-11",
+                "fonte": "brapi",
+                "campos": {
+                    "preco": _obs(9.5, "brapi"),
+                },
+            },
+        }
+    )
+
+
+def test_leitura_enriquece_snapshot_legado_sem_escrever_no_firestore(monkeypatch):
+    fake = _seed_snapshot_legado()
+    original_mxrf = dict(fake.data["fii_snapshots/MXRF11_2026_11"])
+    _install(monkeypatch, _service(fake))
+    client = TestClient(app)
+
+    response = client.get("/api/v1/fiis/triagem")
+    assert response.status_code == 200
+    by_ticker = {item["ticker"]: item for item in response.json()["itens"]}
+
+    mxrf = by_ticker["MXRF11"]
+    assert mxrf["categoria"] == "papel"
+    assert mxrf["segmento"] == "Logística"
+    assert mxrf["p_vp"] == 0.95
+    assert mxrf["passivo_sobre_ativo_pct"] == 20.0
+    assert mxrf["alavancagem_liquida_pl_pct"] == 8.0
+    assert mxrf["cobertura_caixa_pct"] is None
+    assert mxrf["liquidez_diaria_media"] is None
+    assert mxrf["status_geral"] == "amarelo"
+
+    trxf = by_ticker["TRXF11"]
+    assert trxf["categoria"] == "tijolo"
+    assert trxf["p_vp"] is None
+    assert trxf["passivo_sobre_ativo_pct"] is None
+    assert trxf["alavancagem_liquida_pl_pct"] is None
+    assert trxf["cobertura_caixa_pct"] is None
+    assert trxf["status_geral"] is None
+    assert trxf["tem_alerta"] is False
+
+    detalhe = client.get("/api/v1/fiis/MXRF11").json()
+    assert detalhe["snapshot"]["categoria"] == "papel"
+    assert detalhe["snapshot"]["p_vp"] == 0.95
+
+    historico = client.get("/api/v1/fiis/MXRF11/historico").json()
+    assert historico["itens"][0]["categoria"] == "papel"
+    assert historico["itens"][0]["alavancagem_liquida_pl_pct"] == 8.0
+
+    assert fake.write_count == 0
+    assert fake.commit_count == 0
+    assert fake.data["fii_snapshots/MXRF11_2026_11"] == original_mxrf
+
+
 def test_filtros_nao_descartam_none_como_zero():
     items = [
         {
@@ -444,7 +580,7 @@ def test_pagina_triagem_e_cache_busting():
     assert response.status_code == 200
     assert "Triagem de Risco de FIIs" in response.text
     assert "styles.css?v=24" in response.text
-    assert "fii-triage.js?v=2" in response.text
+    assert "fii-triage.js?v=3" in response.text
 
 
 def test_servico_de_modulo_preservado():

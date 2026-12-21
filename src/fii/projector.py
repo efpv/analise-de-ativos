@@ -115,8 +115,15 @@ def build_snapshot(
     *,
     market_providers: tuple[str, ...] | None = None,
     gerado_em: str | None = None,
+    categoria: str | None = None,
+    segmento: str | None = None,
 ) -> dict[str, object]:
-    """Deriva um documento ``fii_snapshots/{ticker}_{YYYY}_{MM}`` sem inventar zeros."""
+    """Deriva um documento ``fii_snapshots/{ticker}_{YYYY}_{MM}`` sem inventar zeros.
+
+    ``categoria`` e ``segmento`` vêm do cadastro/configuração (nunca de
+    ``Segmento_Atuacao`` da CVM) e são persistidos no snapshot para que a
+    triagem não dependa de releitura do cadastro a cada consulta.
+    """
     docs_by_source: dict[str, Mapping[str, object]] = {}
     for doc in monthly_docs:
         source = str(doc.get("fonte") or "").strip()
@@ -124,9 +131,13 @@ def build_snapshot(
             continue
         docs_by_source[source] = doc
 
+    category_clean = str(categoria).strip().lower() if categoria is not None else ""
+    segment_clean = str(segmento).strip() if segmento is not None else ""
     snapshot: dict[str, object] = {
         "ticker": ticker,
         "competencia": competencia,
+        "categoria": category_clean or None,
+        "segmento": segment_clean or None,
     }
     fontes_por_campo: dict[str, str] = {}
     campos_revisao: list[str] = []
@@ -190,7 +201,10 @@ def build_snapshot(
         and isinstance(pl, (int, float))
         and pl > 0
     ):
-        snapshot["alavancagem_liquida_pl_pct"] = round(((obrig - caixa) / pl) * 100.0, 4)
+        divida_liquida = max(0.0, float(obrig) - float(caixa))
+        snapshot["alavancagem_liquida_pl_pct"] = round(
+            (divida_liquida / float(pl)) * 100.0, 4
+        )
     else:
         snapshot["alavancagem_liquida_pl_pct"] = None
 

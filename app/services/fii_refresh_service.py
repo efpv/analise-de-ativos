@@ -21,6 +21,7 @@ from typing import Any, Callable, Mapping
 
 from src.fii.config import FiiConfigurationError, FiiSettings, load_fii_settings
 from src.fii.repository import FiiRepository, LockAlreadyHeldError
+from src.fii.snapshot_enrichment import FiiSnapshotReadEnricher
 
 logger = logging.getLogger(__name__)
 
@@ -455,6 +456,15 @@ class FiiRefreshService:
         settings = self._load_settings()
         return self._repository(settings)
 
+    def _read_repo_with_settings(self) -> tuple[FiiRepository, FiiSettings]:
+        settings = self._load_settings()
+        return self._repository(settings), settings
+
+    def _enricher(
+        self, repo: FiiRepository, settings: FiiSettings
+    ) -> FiiSnapshotReadEnricher:
+        return FiiSnapshotReadEnricher(repo, settings)
+
     def get_current_execution(self) -> dict[str, Any] | None:
         return self._build_repository().get_current_execution()
 
@@ -481,13 +491,23 @@ class FiiRefreshService:
         return self._build_repository().get_fii(ticker)
 
     def get_latest_snapshot(self, ticker: str) -> dict[str, Any] | None:
-        return self._build_repository().get_latest_snapshot(ticker)
+        repo, settings = self._read_repo_with_settings()
+        row = repo.get_latest_snapshot(ticker)
+        if row is None:
+            return None
+        return self._enricher(repo, settings).enrich(row)
 
     def list_snapshots(self, *, limite: int = 500) -> list[dict[str, Any]]:
-        return self._build_repository().list_snapshots(limite=limite)
+        repo, settings = self._read_repo_with_settings()
+        rows = repo.list_snapshots(limite=limite)
+        enricher = self._enricher(repo, settings)
+        return [enricher.enrich(row) for row in rows]
 
     def list_snapshot_history(self, ticker: str, *, limite: int = 60) -> list[dict[str, Any]]:
-        return self._build_repository().list_snapshot_history(ticker, limite=limite)
+        repo, settings = self._read_repo_with_settings()
+        rows = repo.list_snapshot_history(ticker, limite=limite)
+        enricher = self._enricher(repo, settings)
+        return [enricher.enrich(row) for row in rows]
 
     def save_snapshot(self, doc_id: str, payload: dict[str, Any]) -> None:
         self._build_repository().save_snapshot(doc_id, payload)
