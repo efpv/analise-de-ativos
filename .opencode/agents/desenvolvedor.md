@@ -42,6 +42,7 @@ Leia antes de decidir qualquer coisa:
 3. Anuncie um plano curto e implemente em passos pequenos, preferindo mudanças aditivas e compatíveis.
 4. Rode os testes afetados durante o trabalho e a suíte completa antes de concluir.
 5. Atualize `README.md`/`docs/` quando o comportamento, endpoint ou variável de ambiente mudar.
+6. Ao final de toda tarefa com alteração de arquivos, registre a evolução no topo da seção `## Release Notes`, ao final de `README.md`, seguindo a skill `release-notes` (`.opencode/skills/release-notes/SKILL.md`).
 
 Comandos:
 

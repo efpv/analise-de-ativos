@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Literal, Mapping
 
@@ -28,9 +28,10 @@ DEFAULT_CVM_INF_MENSAL_URL_TEMPLATE = (
 DEFAULT_FUNDOSNET_URL = (
     "https://fnet.bmfbovespa.com.br/fnet/publico/pesquisarGerenciadorDocumentosDados"
 )
+DEFAULT_MARKET_PROVIDERS = "brapi,bolsai"
 ALLOWED_UNIVERSE_SOURCES = frozenset({"piloto", "cvm", "catalogo", "arquivo"})
 ALLOWED_RUNNER_BACKENDS = frozenset({"thread", "cloud_run_job"})
-ALLOWED_MARKET_PROVIDERS = frozenset({"brapi", "yahoo", "bolsai", "okanebox"})
+ALLOWED_MARKET_PROVIDERS = frozenset({"brapi", "bolsai"})
 _TRUE_VALUES = frozenset({"true", "1", "yes"})
 
 
@@ -65,6 +66,7 @@ class FiiSettings:
     google_cloud_project: str
     firestore_database: str
     collection_prefix: str
+    bolsai_api_key: str = field(repr=False)
     operator_token: str
     runner_backend: RunnerBackend
     cloud_run_job_name: str
@@ -128,6 +130,8 @@ def _parse_ticker_csv(value: str) -> tuple[str, ...]:
 
 
 def _parse_market_providers(raw: str) -> tuple[str, ...]:
+    if raw.strip().lower() in {"off", "disabled"}:
+        return ()
     if not raw.strip():
         return ()
     providers: list[str] = []
@@ -199,7 +203,9 @@ def load_fii_settings(
             "FII_RUNNER_BACKEND=cloud_run_job."
         )
 
-    market_providers = _parse_market_providers(source.get("FII_MARKET_PROVIDERS") or "")
+    market_providers = _parse_market_providers(
+        source.get("FII_MARKET_PROVIDERS", DEFAULT_MARKET_PROVIDERS) or ""
+    )
 
     max_reports_per_ticker = _check_int_range(
         "FII_MAX_REPORTS_PER_TICKER",
@@ -300,6 +306,7 @@ def load_fii_settings(
         firestore_database=(source.get("FIRESTORE_DATABASE") or "(default)").strip()
         or "(default)",
         collection_prefix=collection_prefix,
+        bolsai_api_key=(source.get("FII_BOLSAI_API_KEY") or "").strip(),
         operator_token=(source.get("FII_OPERATOR_TOKEN") or "").strip(),
         runner_backend=runner_backend,  # type: ignore[arg-type]
         cloud_run_job_name=cloud_run_job_name,

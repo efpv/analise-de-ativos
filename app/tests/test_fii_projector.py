@@ -76,3 +76,60 @@ def test_derivados_permanecem_none_sem_todos_operandos():
     assert snap["passivo_sobre_ativo_pct"] is None
     assert snap["alavancagem_liquida_pl_pct"] is None
     assert snap["cobertura_caixa_pct"] is None
+
+
+def test_pvp_derivado_com_preco_e_valor_patrimonial_da_mesma_competencia():
+    monthly = [
+        {
+            "fonte": "cvm_inf_mensal",
+            "campos": {
+                "valor_patrimonial_cota": _obs(100.0, "cvm_inf_mensal"),
+            },
+        },
+        {
+            "fonte": "brapi",
+            "campos": {
+                "preco": _obs(90.0, "brapi"),
+            },
+        },
+    ]
+
+    snapshot = build_snapshot("BTLG11", "2026-11", monthly)
+
+    assert snapshot["p_vp"] == 0.9
+    assert snapshot["fontes_por_campo"]["p_vp"] == (
+        "derivado:brapi+cvm_inf_mensal"
+    )
+
+
+def test_pvp_nao_sobrescreve_fonte_nao_qualificada_ou_nav_nao_cvm():
+    monthly = [
+        {
+            "fonte": "cvm_inf_mensal",
+            "campos": {
+                "valor_patrimonial_cota": _obs(100.0, "cvm_inf_mensal"),
+            },
+        },
+        {
+            "fonte": "yahoo",
+            "campos": {"preco": _obs(90.0, "yahoo")},
+        },
+    ]
+
+    snapshot = build_snapshot(
+        "BTLG11", "2026-11", monthly, market_providers=("brapi", "bolsai")
+    )
+    assert snapshot["p_vp"] is None
+
+    monthly[1] = {
+        "fonte": "brapi",
+        "campos": {"preco": _obs(90.0, "brapi")},
+    }
+    monthly[0] = {
+        "fonte": "ri_pdf",
+        "campos": {"valor_patrimonial_cota": _obs(100.0, "ri_pdf")},
+    }
+    snapshot = build_snapshot(
+        "BTLG11", "2026-11", monthly, market_providers=("brapi", "bolsai")
+    )
+    assert snapshot["p_vp"] is None

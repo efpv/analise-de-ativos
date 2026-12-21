@@ -161,6 +161,7 @@ class SafeHttpClient:
         url: str,
         *,
         params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
         max_bytes: int | None = None,
         allowed_content_types: tuple[str, ...] | None = None,
     ) -> tuple[bytes, dict[str, str]]:
@@ -175,7 +176,9 @@ class SafeHttpClient:
             self._wait_rate_limit(host)
             started = self._monotonic()
             try:
-                with self._client.stream("GET", url, params=params) as response:
+                with self._client.stream(
+                    "GET", url, params=params, headers=headers
+                ) as response:
                     status = response.status_code
                     final_url = str(response.url)
                     if final_url:
@@ -304,11 +307,17 @@ class SafeHttpClient:
         # pragma: no cover - inalcançável pela lógica do loop
         raise HttpClientError("erro_desconhecido", f"Falha ao acessar {host}{path}.")
 
-    def get_json(self, url: str, *, params: Mapping[str, str] | None = None) -> object:
+    def get_json(
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> object:
         """Executa GET e desserializa JSON com erro sanitizado em payload inválido."""
         import json
 
-        raw, _ = self.get_bytes(url, params=params)
+        raw, _ = self.get_bytes(url, params=params, headers=headers)
         host, path = _sanitize_url(url)
         try:
             return json.loads(raw.decode("utf-8"))

@@ -71,7 +71,10 @@ def test_falha_download_pdf_invalido_e_sem_texto_nao_interrompem_lote(tmp_path):
         return httpx.Response(200, content=ok_pdf)
 
     settings = load_fii_settings(
-        env={"FII_OFFICIAL_URLS_FILE": str(urls_file)},
+        env={
+            "FII_OFFICIAL_URLS_FILE": str(urls_file),
+            "FII_MARKET_PROVIDERS": "off",
+        },
         resolve_adc_project=False,
     )
     fake = FakeFiiFirestoreClient()

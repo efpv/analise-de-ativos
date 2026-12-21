@@ -40,6 +40,10 @@ from src.fii.sources.cvm import (
     resolve_cnpj_for_ticker,
 )
 from src.fii.sources.fundosnet import discover_fundosnet_reports
+from src.fii.sources.market_factory import (
+    build_market_providers,
+    unavailable_provider_reason,
+)
 from src.fii.sources.official_urls import OfficialUrlsDiscoverer
 from src.fii.universe import load_official_configs, resolve_universe
 
@@ -200,7 +204,11 @@ def run(
         max_retry_after_seconds=effective_settings.max_retry_after_seconds,
     )
 
-    active_providers = tuple(market_providers or ())
+    active_providers = (
+        tuple(market_providers)
+        if market_providers is not None
+        else build_market_providers(effective_settings)
+    )
     official_discoverer = OfficialUrlsDiscoverer()
     contadores = {
         "encontrados": len(universe),
@@ -278,7 +286,9 @@ def run(
                     fontes_status,
                     configured_name,
                     indisponivel=True,
-                    motivo="adaptador_nao_habilitado",
+                    motivo=unavailable_provider_reason(
+                        configured_name, effective_settings
+                    ),
                 )
 
         # Em memória por execução para projetar snapshots sem releitura extra em dry_run.
@@ -362,74 +372,7 @@ def run(
                         if existing_ind is None:
                             contadores["novos"] += 1
 
-                # 2. Provedores de mercado plugados (F1: vazio por padrão)
-                current_comp = datetime.now(timezone.utc).strftime("%Y-%m")
-                for provider in active_providers:
-                    try:
-                        market_obs = provider.fetch_quotes_and_multiples(entry.ticker, safe_http)
-                        if not market_obs:
-                            _record_source_status(
-                                fontes_status,
-                                provider.name,
-                                indisponivel=True,
-                                motivo="sem_dados",
-                            )
-                            continue
-                        doc_id = make_indicator_doc_id(entry.ticker, current_comp, provider.name)
-                        existing_ind = repo.get_indicator(doc_id) if repo is not None else None
-                        merged_campos, conflitos, new_conf = merge_monthly_fields(
-                            existing_ind,
-                            market_obs,
-                            fonte=provider.name,
-                            detectado_em=now_iso,
-                        )
-                        ticker_conflitos += new_conf
-                        ticker_campos += sum(
-                            1 for obs in merged_campos.values() if obs.get("valor") is not None
-                        )
-                        ticker_revisao += sum(
-                            1
-                            for obs in merged_campos.values()
-                            if obs.get("estado_validacao") == "revisao_necessaria"
-                        )
-                        payload = {
-                            "doc_id": doc_id,
-                            "ticker": entry.ticker,
-                            "competencia": current_comp,
-                            "fonte": provider.name,
-                            "tipo_fonte": "mercado",
-                            "coletado_em": now_iso,
-                            "documento_id": None,
-                            "campos": merged_campos,
-                            "conflitos": conflitos,
-                            "avisos": [],
-                        }
-                        writes.append(("fii_indicadores_mensais", doc_id, payload))
-                        monthly_docs_for_projection.setdefault(current_comp, []).append(payload)
-                        touched_comps.add(current_comp)
-                        if existing_ind is None:
-                            contadores["novos"] += 1
-                        _record_source_status(fontes_status, provider.name, ok=True)
-                    except Exception as exc:
-                        reason = f"{provider.name}:{type(exc).__name__}"
-                        ticker_erros.append(reason)
-                        _record_source_status(
-                            fontes_status,
-                            provider.name,
-                            falha=True,
-                            motivo=type(exc).__name__,
-                        )
-                        logger.warning(
-                            "fii_market_provider_falhou",
-                            extra={
-                                "run_id": effective_run_id,
-                                "ticker": entry.ticker,
-                                "fonte": provider.name,
-                                "erro_tipo": type(exc).__name__,
-                            },
-                        )
-
-                # 3. Descoberta, download, deduplicação e extração de relatórios gerenciais PDF (F2)
+                # 2. Descoberta, download, deduplicação e extração de relatórios gerenciais PDF (F2)
                 effective_urls = tuple(
                     dict.fromkeys(
                         list(entry.urls_oficiais)
@@ -680,6 +623,110 @@ def run(
                         touched_comps.add(comp)
                         if existing_ind is None:
                             contadores["novos"] += 1
+
+                # Mercado só complementa a competência oficial mais recente, nunca um mês diferente.
+                market_comp = max(touched_comps) if touched_comps else None
+                if market_comp:
+                    for provider in active_providers:
+                        supports_ticker = getattr(provider, "supports_ticker", None)
+                        if callable(supports_ticker) and not supports_ticker(entry.ticker):
+                            continue
+                        try:
+                            market_obs = provider.fetch_quotes_and_multiples(
+                                entry.ticker, safe_http
+                            )
+                            if not market_obs:
+                                _record_source_status(
+                                    fontes_status,
+                                    provider.name,
+                                    indisponivel=True,
+                                    motivo="sem_dados",
+                                )
+                                continue
+
+                            observed_competencies = {
+                                str(obs.get("competencia") or "")
+                                for obs in market_obs.values()
+                                if isinstance(obs, Mapping)
+                            }
+                            if observed_competencies != {market_comp}:
+                                _record_source_status(
+                                    fontes_status,
+                                    provider.name,
+                                    indisponivel=True,
+                                    motivo="competencia_nao_correspondente",
+                                )
+                                ticker_avisos.append(
+                                    "mercado_competencia_nao_correspondente"
+                                )
+                                continue
+
+                            doc_id = make_indicator_doc_id(
+                                entry.ticker, market_comp, provider.name
+                            )
+                            existing_ind = (
+                                repo.get_indicator(doc_id) if repo is not None else None
+                            )
+                            merged_campos, conflitos, new_conf = merge_monthly_fields(
+                                existing_ind,
+                                market_obs,
+                                fonte=provider.name,
+                                detectado_em=now_iso,
+                            )
+                            ticker_conflitos += new_conf
+                            ticker_campos += sum(
+                                1
+                                for obs in merged_campos.values()
+                                if obs.get("valor") is not None
+                            )
+                            ticker_revisao += sum(
+                                1
+                                for obs in merged_campos.values()
+                                if obs.get("estado_validacao") == "revisao_necessaria"
+                            )
+                            payload = {
+                                "doc_id": doc_id,
+                                "ticker": entry.ticker,
+                                "competencia": market_comp,
+                                "fonte": provider.name,
+                                "tipo_fonte": "mercado",
+                                "coletado_em": now_iso,
+                                "documento_id": None,
+                                "campos": merged_campos,
+                                "conflitos": conflitos,
+                                "avisos": [],
+                            }
+                            writes.append(
+                                ("fii_indicadores_mensais", doc_id, payload)
+                            )
+                            monthly_docs_for_projection.setdefault(
+                                market_comp, []
+                            ).append(payload)
+                            if existing_ind is None:
+                                contadores["novos"] += 1
+                            _record_source_status(
+                                fontes_status, provider.name, ok=True
+                            )
+                            break
+                        except (RuntimeError, ValueError) as exc:
+                            _record_source_status(
+                                fontes_status,
+                                provider.name,
+                                falha=True,
+                                motivo=type(exc).__name__,
+                            )
+                            ticker_avisos.append(
+                                f"provedor_mercado_indisponivel:{provider.name}"
+                            )
+                            logger.warning(
+                                "fii_market_provider_falhou",
+                                extra={
+                                    "run_id": effective_run_id,
+                                    "ticker": entry.ticker,
+                                    "fonte": provider.name,
+                                    "erro_tipo": type(exc).__name__,
+                                },
+                            )
 
                 # 4. Cadastro mestre fiis/{ticker}
                 latest_comp = max(touched_comps) if touched_comps else None

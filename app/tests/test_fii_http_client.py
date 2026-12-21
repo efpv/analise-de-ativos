@@ -146,6 +146,23 @@ def test_rejeita_esquema_invalido_e_sanitiza_logs(caplog):
     assert "SUPER_SECRET_123" not in caplog.text
 
 
+def test_headers_de_autenticacao_nao_aparecem_nos_logs(caplog):
+    observed_headers: dict[str, str] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed_headers["api_key"] = request.headers["X-API-Key"]
+        return httpx.Response(200, json={"ok": True})
+
+    caplog.set_level(logging.INFO)
+    client = _make_client(handler)
+    assert client.get_json(
+        "https://api.example/v1/fiis/BTLG11",
+        headers={"X-API-Key": "SEGREDO_BOLSAI_456"},
+    ) == {"ok": True}
+    assert observed_headers["api_key"] == "SEGREDO_BOLSAI_456"
+    assert "SEGREDO_BOLSAI_456" not in caplog.text
+
+
 def test_timeout_retry_e_json_invalido():
     calls = 0
 

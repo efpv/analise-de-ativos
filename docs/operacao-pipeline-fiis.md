@@ -77,8 +77,17 @@ token como compatibilidade temporária para clientes antigos.
   sobrescritos; use `off` para desativar a fonte. O piloto já possui
   mapeamentos CNPJ revisados. `FII_OFFICIAL_URLS_FILE` complementa o CNPJ,
   categoria e URLs de relatórios para tickers fora do piloto.
-- `FII_MARKET_PROVIDERS` permanece vazio por padrão; provedores de mercado
-  dependem de adaptadores qualificados e habilitados.
+- `FII_MARKET_PROVIDERS` usa `brapi,bolsai` por padrão (`off` desativa).
+  BRAPI sem chave cobre apenas HGLG11 e MXRF11; Bolsai exige chave do plano
+  gratuito em `FII_BOLSAI_API_KEY` para cobertura dos demais tickers. Guarde-a
+  no Secret Manager e injete-a somente no Cloud Run Job. A chave nunca deve
+  ir em `--set-env-vars`, URL, log ou Git.
+- Os adaptadores coletam preço com data de referência, não liquidez média
+  diária. O P/VP é derivado do preço da competência dividido pelo valor
+  patrimonial por cota CVM da competência; dados de mercado com referência de outro mês são
+  descartados. Histórico diário de preços/liquidez está fora dos planos
+  gratuitos avaliados; esse campo continua `N/D`. Yahoo Finance não é usado
+  sem autorização expressa para coleta automatizada.
 - Limites e resiliência: `FII_MAX_REPORTS_PER_TICKER`,
   `FII_MAX_DOWNLOADS_PER_RUN`, `FII_HISTORY_MONTHS`, `FII_MAX_PDF_MB`,
   `FII_HTTP_TIMEOUT_SECONDS`, `FII_RATE_LIMIT_RPS`, `FII_MAX_RETRIES`,
@@ -181,7 +190,25 @@ gcloud run deploy <SERVICO_WEB> \
 
 Se `FII_CVM_CADASTRO_URL`, `FII_CVM_INF_MENSAL_URL`,
 `FII_FUNDOSNET_URL` ou `FII_OFFICIAL_URLS_FILE` estiverem configurados,
-defina-os no Job. Não habilite `FII_MARKET_PROVIDERS` sem conclusão do gate F0.
+defina-os no Job. As fontes `brapi,bolsai` estão qualificadas no gate F0.
+Para ativar a Bolsai, crie o secret e associe-o ao Job:
+
+```bash
+gcloud secrets create fii-bolsai-api-key --replication-policy=automatic
+read -s -p "Chave Bolsai: " BOLSAI_API_KEY; echo
+printf '%s' "$BOLSAI_API_KEY" | gcloud secrets versions add fii-bolsai-api-key --data-file=-
+unset BOLSAI_API_KEY
+gcloud run jobs update bazin-fii-ingest \
+  --project <PROJETO> \
+  --region <REGIAO> \
+  --update-secrets "FII_BOLSAI_API_KEY=fii-bolsai-api-key:latest"
+```
+
+Conceda também `roles/secretmanager.secretAccessor` sobre esse secret à conta de
+serviço do Job.
+O plano gratuito da Bolsai documenta limite de 200 requisições/dia. Uma carga
+do piloto consulta no máximo seis tickers por execução; `--dry-run` também
+consome chamadas externas, embora não grave no Firestore.
 
 ## 6. Operação local e CLI manual
 

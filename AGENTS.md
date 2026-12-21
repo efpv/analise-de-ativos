@@ -19,6 +19,7 @@ Use estas skills antes de agir nas áreas correspondentes:
 - [Fundamental Screening](.opencode/skills/fundamental-screening/SKILL.md): empresas, bancos, cash-yield e critérios de elegibilidade.
 - [Market Pipeline](.opencode/skills/market-pipeline/SKILL.md): ingestão B3, Firestore, jobs e API de mercado.
 - [Project Testing](.opencode/skills/project-testing/SKILL.md): pytest, Node.js UI, cobertura e regressões.
+- [Release Notes](.opencode/skills/release-notes/SKILL.md): registrar toda alteração/evolução no final do `README.md`.
 
 ---
 
